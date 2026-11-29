@@ -106,6 +106,35 @@ export function listCoaEntries(opts?: {
   });
 }
 
+export interface CoaIremboRecruit {
+  id: string;
+  code: string;
+  name: string;
+  phone: string;
+  email?: string;
+  status: string;
+  reviewStatus: string;
+  district: string;
+  sector: string;
+  source: "invite_link" | "coa_logged";
+  createdAt: string;
+}
+
+/** Auto-counted Irembo recruits for Logged evidence (read-only). */
+export function listCoaIremboRecruits(opts?: {
+  month?: string;
+  monthFrom?: string;
+  monthTo?: string;
+}): Promise<CoaIremboRecruit[]> {
+  return apiRequest<CoaIremboRecruit[]>("/coa-performance/irembo-recruits", {
+    query: {
+      month: opts?.month,
+      monthFrom: opts?.monthFrom,
+      monthTo: opts?.monthTo,
+    },
+  });
+}
+
 export function createCoaEntry(input: {
   metricKey: string;
   month: string;
