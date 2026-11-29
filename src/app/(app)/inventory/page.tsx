@@ -249,7 +249,8 @@ export default function InventoryPage() {
                   </p>
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  {(row.byStatus.with_holder ?? 0).toLocaleString()} on hand ·{" "}
+                  {(row.byStatus.with_holder ?? 0).toLocaleString()} on hand
+                  (accepted) ·{" "}
                   {(row.byStatus.in_transit ?? 0).toLocaleString()} in transit
                   {row.pendingAssignments > 0
                     ? ` · ${row.pendingAssignments} pending handoff${row.pendingAssignments === 1 ? "" : "s"}`

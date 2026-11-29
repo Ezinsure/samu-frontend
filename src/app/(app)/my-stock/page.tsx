@@ -102,7 +102,7 @@ export default function MyStockPage() {
         description={
           isAdmin
             ? "Warehouse and devices you hold personally — not stock already assigned to a TC or COA."
-            : "Quantity stock (SIMs) and serialized devices assigned to you. Confirm incoming handoffs before using stock."
+            : "On hand counts only after you accept. Incoming assignments show under In transit until confirmed."
         }
         actions={
           <Button asChild variant="secondary">
@@ -158,7 +158,7 @@ export default function MyStockPage() {
 
           <div className="grid gap-3 sm:grid-cols-3">
             <StatSummaryCard
-              label={isAdmin ? "Usable stock" : "Total with you"}
+              label={isAdmin ? "Usable stock" : "On hand"}
               value={overview.total}
             />
             {(
@@ -168,7 +168,11 @@ export default function MyStockPage() {
             ).map((status) => (
               <StatSummaryCard
                 key={status}
-                label={stockStatusLabel(status)}
+                label={
+                  status === "with_holder" && !isAdmin
+                    ? "Accepted"
+                    : stockStatusLabel(status)
+                }
                 value={overview.byStatus[status] ?? 0}
                 tone={stockStatusTone(status)}
               />
