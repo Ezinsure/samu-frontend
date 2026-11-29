@@ -147,10 +147,19 @@ export interface StockOverview {
   total: number;
   byStatus: Record<StockUnitStatus, number>;
   byType: Array<{
-    type: { id: string; key: string; label: string };
+    type: {
+      id: string;
+      key: string;
+      label: string;
+      trackingMode?: StockTrackingMode;
+    };
     total: number;
     byStatus: Record<string, number>;
-    quantityBalance?: { warehouse: number; withHolder: number };
+    quantityBalance?: {
+      warehouse: number;
+      withHolder: number;
+      inTransit?: number;
+    };
   }>;
   /** Holder quantity pools (My stock), e.g. SIMs on hand. */
   quantityBalances?: StockQuantityBalanceRow[];
@@ -419,6 +428,40 @@ export function transferStatusTone(status: StockTransferStatus): StatusTone {
     default:
       return "neutral";
   }
+}
+
+/** Human-readable contents for serialized or quantity transfers. */
+export function formatTransferContents(
+  transfer: Pick<
+    StockTransfer,
+    "isQuantity" | "quantity" | "itemCount" | "type" | "items"
+  >,
+): string {
+  if (transfer.isQuantity || (transfer.quantity && transfer.items.length === 0)) {
+    const qty = transfer.quantity ?? transfer.itemCount;
+    const label = transfer.type?.label ?? "items";
+    return `${qty.toLocaleString()}× ${label}`;
+  }
+  if (transfer.items.length === 0) {
+    return `${transfer.itemCount} device${transfer.itemCount === 1 ? "" : "s"}`;
+  }
+  const byType = new Map<string, number>();
+  for (const item of transfer.items) {
+    byType.set(item.typeLabel, (byType.get(item.typeLabel) ?? 0) + 1);
+  }
+  if (byType.size === 1) {
+    const [label, count] = [...byType.entries()][0]!;
+    return `${count}× ${label}`;
+  }
+  return `${transfer.itemCount} devices`;
+}
+
+export function isQuantityTransfer(
+  transfer: Pick<StockTransfer, "isQuantity" | "quantity" | "items">,
+): boolean {
+  return Boolean(
+    transfer.isQuantity || (transfer.quantity && transfer.items.length === 0),
+  );
 }
 
 export function stockStatusLabel(status: StockUnitStatus) {

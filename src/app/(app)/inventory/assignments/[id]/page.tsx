@@ -13,7 +13,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   canManageStock,
+  formatTransferContents,
   getStockTransfer,
+  isQuantityTransfer,
   transferStatusLabel,
   transferStatusTone,
   type StockTransfer,
@@ -84,6 +86,8 @@ export default function InventoryAssignmentDetailPage() {
 
   if (user && !canManageStock(user)) return <PermissionDenied />;
 
+  const quantityMode = transfer ? isQuantityTransfer(transfer) : false;
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -92,7 +96,11 @@ export default function InventoryAssignmentDetailPage() {
             ? `Assignment to ${transfer.toUser.name}`
             : "Assignment detail"
         }
-        description="Handoff outcomes, serial decisions, and event timeline."
+        description={
+          quantityMode
+            ? "Quantity handoff details and event timeline. Serials are captured later at sale or activation."
+            : "Handoff outcomes, serial decisions, and event timeline."
+        }
         actions={
           <Button asChild variant="secondary">
             <Link href="/inventory/assignments">
@@ -130,13 +138,26 @@ export default function InventoryAssignmentDetailPage() {
                 tone={transferStatusTone(transfer.status)}
               />
             </CardHeader>
-            <CardContent className="grid gap-3 text-sm sm:grid-cols-2">
+            <CardContent className="grid gap-3 text-sm sm:grid-cols-3">
               <div>
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">
                   Assignee
                 </p>
                 <p className="font-medium">{transfer.toUser.name}</p>
                 <p className="text-muted-foreground">{transfer.toUser.email}</p>
+              </div>
+              <div>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                  Contents
+                </p>
+                <p className="font-medium">
+                  {formatTransferContents(transfer)}
+                </p>
+                {quantityMode ? (
+                  <p className="text-xs text-muted-foreground">
+                    Quantity pool — no serial list
+                  </p>
+                ) : null}
               </div>
               <div>
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">
@@ -149,37 +170,67 @@ export default function InventoryAssignmentDetailPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Serials</CardTitle>
+              <CardTitle className="text-base">
+                {quantityMode ? "Assigned stock" : "Serials"}
+              </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-              {transfer.items.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3 text-sm"
-                >
-                  <div>
-                    <Link
-                      href={`/inventory/${item.unitId}`}
-                      className="font-mono font-medium text-primary-600 hover:underline"
-                    >
-                      {item.serial}
-                    </Link>
-                    <p className="text-xs text-muted-foreground">
-                      {item.typeLabel}
-                      {item.condition ? ` · ${item.condition}` : ""}
-                    </p>
-                    {item.decisionNote ? (
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {item.decisionNote}
+              {quantityMode ? (
+                <div className="rounded-md border border-border p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-medium">
+                        {transfer.type?.label ?? "Quantity items"}
                       </p>
-                    ) : null}
+                      <p className="mt-1 text-2xl font-semibold tabular-nums">
+                        {(transfer.quantity ?? transfer.itemCount).toLocaleString()}
+                      </p>
+                      <p className="mt-2 max-w-xl text-sm text-muted-foreground">
+                        These units move as a quantity balance. Individual SIM
+                        serials are entered by the holder when selling or logging
+                        a customer activation.
+                      </p>
+                    </div>
+                    <StatusBadge
+                      label={transferStatusLabel(transfer.status)}
+                      tone={transferStatusTone(transfer.status)}
+                    />
                   </div>
-                  <StatusBadge
-                    label={decisionLabel(item.decision)}
-                    tone={decisionTone(item.decision)}
-                  />
                 </div>
-              ))}
+              ) : transfer.items.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No line items on this assignment.
+                </p>
+              ) : (
+                transfer.items.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3 text-sm"
+                  >
+                    <div>
+                      <Link
+                        href={`/inventory/${item.unitId}`}
+                        className="font-mono font-medium text-primary-600 hover:underline"
+                      >
+                        {item.serial}
+                      </Link>
+                      <p className="text-xs text-muted-foreground">
+                        {item.typeLabel}
+                        {item.condition ? ` · ${item.condition}` : ""}
+                      </p>
+                      {item.decisionNote ? (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {item.decisionNote}
+                        </p>
+                      ) : null}
+                    </div>
+                    <StatusBadge
+                      label={decisionLabel(item.decision)}
+                      tone={decisionTone(item.decision)}
+                    />
+                  </div>
+                ))
+              )}
             </CardContent>
           </Card>
 
@@ -204,6 +255,15 @@ export default function InventoryAssignmentDetailPage() {
                       </p>
                       {event.note ? (
                         <p className="mt-1 text-muted-foreground">{event.note}</p>
+                      ) : null}
+                      {event.payload &&
+                      typeof event.payload.quantity === "number" ? (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Quantity: {event.payload.quantity}
+                          {typeof event.payload.typeKey === "string"
+                            ? ` · ${event.payload.typeKey}`
+                            : ""}
+                        </p>
                       ) : null}
                     </li>
                   ))}

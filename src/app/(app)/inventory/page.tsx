@@ -120,7 +120,7 @@ export default function InventoryPage() {
     <div className="space-y-6">
       <PageHeader
         title="Stock"
-        description="SIMs, routers, and smartphones. Intake serials into batches, then assign to a TC or COA."
+        description="SIMs are tracked by quantity (serial at sale). Routers and smartphones stay fully serialized."
         actions={
           <>
             <Button
@@ -166,32 +166,49 @@ export default function InventoryPage() {
         </div>
       )}
 
-      {types.length > 0 ? (
+      {(overview?.byType.length ?? types.filter((t) => t.enabled).length) >
+      0 ? (
         <div className="flex flex-wrap gap-2">
-          {types
-            .filter((t) => t.enabled)
-            .map((type) => (
-              <button
-                key={type.id}
-                type="button"
-                onClick={() =>
-                  setFilters({
-                    typeKey:
-                      filters.typeKey === type.key ? "all" : type.key,
-                  })
-                }
-                className={`rounded-[var(--radius-md)] border px-3 py-1.5 text-left text-sm transition-colors ${
-                  filters.typeKey === type.key
-                    ? "border-primary bg-primary/5"
-                    : "border-border hover:bg-muted/40"
-                }`}
-              >
-                <span className="font-medium">{type.label}</span>
-                <span className="ml-2 tabular-nums text-muted-foreground">
-                  {type.unitCount}
+          {(overview?.byType.length
+            ? overview.byType
+            : types
+                .filter((t) => t.enabled)
+                .map((type) => ({
+                  type: {
+                    id: type.id,
+                    key: type.key,
+                    label: type.label,
+                    trackingMode: type.trackingMode,
+                  },
+                  total: type.unitCount,
+                }))
+          ).map((row) => (
+            <button
+              key={row.type.id}
+              type="button"
+              onClick={() =>
+                setFilters({
+                  typeKey:
+                    filters.typeKey === row.type.key ? "all" : row.type.key,
+                })
+              }
+              className={`rounded-[var(--radius-md)] border px-3 py-1.5 text-left text-sm transition-colors ${
+                filters.typeKey === row.type.key
+                  ? "border-primary bg-primary/5"
+                  : "border-border hover:bg-muted/40"
+              }`}
+            >
+              <span className="font-medium">{row.type.label}</span>
+              <span className="ml-2 tabular-nums text-muted-foreground">
+                {row.total.toLocaleString()}
+              </span>
+              {row.type.trackingMode === "quantity" ? (
+                <span className="ml-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                  qty
                 </span>
-              </button>
-            ))}
+              ) : null}
+            </button>
+          ))}
         </div>
       ) : null}
 
@@ -232,10 +249,10 @@ export default function InventoryPage() {
                   </p>
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  {row.byStatus.with_holder ?? 0} with holder ·{" "}
-                  {row.byStatus.in_transit ?? 0} in transit
+                  {(row.byStatus.with_holder ?? 0).toLocaleString()} on hand ·{" "}
+                  {(row.byStatus.in_transit ?? 0).toLocaleString()} in transit
                   {row.pendingAssignments > 0
-                    ? ` · ${row.pendingAssignments} pending`
+                    ? ` · ${row.pendingAssignments} pending handoff${row.pendingAssignments === 1 ? "" : "s"}`
                     : ""}
                 </p>
               </button>

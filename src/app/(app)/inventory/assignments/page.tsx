@@ -13,7 +13,9 @@ import type { DataTableColumn } from "@/components/shared/data-table";
 import { InventorySubnav } from "@/features/inventory/inventory-subnav";
 import {
   canManageStock,
+  formatTransferContents,
   getStockTransfers,
+  isQuantityTransfer,
   transferStatusLabel,
   transferStatusTone,
   type StockTransfer,
@@ -59,9 +61,16 @@ export default function InventoryAssignmentsPage() {
       },
       {
         id: "items",
-        header: "Devices",
+        header: "Contents",
         cell: (row) => (
-          <span className="tabular-nums">{row.itemCount}</span>
+          <div>
+            <p className="font-medium tabular-nums">
+              {formatTransferContents(row)}
+            </p>
+            {isQuantityTransfer(row) ? (
+              <p className="text-xs text-muted-foreground">Quantity assign</p>
+            ) : null}
+          </div>
         ),
       },
       {
@@ -78,6 +87,7 @@ export default function InventoryAssignmentsPage() {
         id: "flags",
         header: "Flags",
         cell: (row) => {
+          if (isQuantityTransfer(row)) return "—";
           const flagged = row.items.filter((item) =>
             ["missing", "wrong", "declined"].includes(item.decision),
           );
