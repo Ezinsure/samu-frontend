@@ -350,8 +350,35 @@ export interface StockUnitQuery extends ListQuery {
   status?: StockUnitStatus;
   holderUserId?: string;
   intakeBatchId?: string;
+  /** Default newest. Use oldest for FIFO assign preview. */
+  sort?: "newest" | "oldest";
   /** Scope to caller's usable stock (admin: warehouse + self-held). */
   mine?: boolean;
+}
+
+export type AssignmentPreviewRowStatus =
+  | "ready"
+  | "not_found"
+  | "wrong_type"
+  | "not_in_warehouse"
+  | "held_by_other"
+  | "pending_assignment"
+  | "duplicate_in_paste";
+
+export interface AssignmentPreviewRow {
+  serial: string;
+  status: AssignmentPreviewRowStatus;
+  unitId?: string;
+  detail?: string;
+}
+
+export interface AssignmentPreview {
+  type: { id: string; key: string; label: string };
+  total: number;
+  ready: number;
+  blocked: number;
+  rows: AssignmentPreviewRow[];
+  readyUnitIds: string[];
 }
 
 export interface CreateStockTypeInput {
@@ -760,6 +787,16 @@ export function getAssignableHolders(): Promise<StockAssignableHolder[]> {
 
 export function getHolderBreakdown(): Promise<StockHolderBreakdownRow[]> {
   return apiRequest<StockHolderBreakdownRow[]>("/stock/holders/breakdown");
+}
+
+export function previewStockAssignment(input: {
+  typeKey: string;
+  serials: string[];
+}): Promise<AssignmentPreview> {
+  return apiRequest<AssignmentPreview>("/stock/transfers/assignments/preview", {
+    method: "POST",
+    body: input,
+  });
 }
 
 export function createStockAssignment(input: {
