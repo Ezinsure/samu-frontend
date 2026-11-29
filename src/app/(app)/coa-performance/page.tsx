@@ -101,6 +101,7 @@ function collectiveMetricSummary(report: AdminCoaMonthReport) {
   return report.metrics.map((metric) => {
     let actual = 0;
     let verified = 0;
+    let incomplete = 0;
     let target = 0;
     let coasMet = 0;
     for (const row of report.rows) {
@@ -108,6 +109,7 @@ function collectiveMetricSummary(report: AdminCoaMonthReport) {
       if (!progress) continue;
       actual += progress.actual;
       verified += progress.verified ?? 0;
+      incomplete += progress.incomplete ?? 0;
       target += progress.target;
       if (progress.met) coasMet += 1;
     }
@@ -117,6 +119,7 @@ function collectiveMetricSummary(report: AdminCoaMonthReport) {
       metric,
       actual,
       verified,
+      incomplete,
       target,
       percent,
       coasMet,
@@ -450,7 +453,10 @@ export default function AdminCoaPerformancePage() {
                       <span className="tabular-nums text-foreground-muted">
                         {item.metric.key === "ezinsure_agents_applied"
                           ? `${item.actual} logged · ${item.verified} verified / ${item.target}`
-                          : `${item.actual}/${item.target}`}
+                          : item.metric.key === "bk_accounts" &&
+                              item.incomplete > 0
+                            ? `${item.actual} complete · ${item.incomplete} incomplete / ${item.target}`
+                            : `${item.actual}/${item.target}`}
                         {" · "}
                         {item.coasMet}/{item.coaCount} COAs met
                       </span>
@@ -549,7 +555,10 @@ export default function AdminCoaPerformancePage() {
                     <p className="tabular-nums text-foreground-muted">
                       {p.metric.key === "ezinsure_agents_applied"
                         ? `${p.actual} logged · ${p.verified ?? 0} verified / ${p.target} (${p.percent}%)`
-                        : `${p.actual} / ${p.target} (${p.percent}%)`}
+                        : p.metric.key === "bk_accounts" &&
+                            (p.incomplete ?? 0) > 0
+                          ? `${p.actual} complete · ${p.incomplete} incomplete / ${p.target} (${p.percent}%)`
+                          : `${p.actual} / ${p.target} (${p.percent}%)`}
                     </p>
                     <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
                       <div
@@ -592,8 +601,12 @@ export default function AdminCoaPerformancePage() {
                             }
                             if (c.phone) bits.push(c.phone);
                             if (c.email) bits.push(c.email);
+                            if (c.nidNumber) bits.push(`NID ${c.nidNumber}`);
                             if (c.accountRef) bits.push(`Acc ${c.accountRef}`);
                             if (c.simNumber) bits.push(`SIM ${c.simNumber}`);
+                            if (c.completionStatus === "incomplete") {
+                              bits.push("Incomplete");
+                            }
                             if (
                               typeof data.routerSerial === "string" &&
                               data.routerSerial

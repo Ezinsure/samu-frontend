@@ -8,11 +8,13 @@ import { DocumentViewer } from "@/components/shared/document-viewer";
 import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { PermissionDenied } from "@/components/shared/permission-denied";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CompleteBkClientDialog } from "@/features/coa-performance/complete-bk-client-dialog";
 import { LogClientsDialog } from "@/features/coa-performance/log-clients-dialog";
 import { LogFilesDialog } from "@/features/coa-performance/log-files-dialog";
 import { LogVariantChooser } from "@/features/coa-performance/log-variant-chooser";
@@ -140,6 +142,8 @@ export default function CoaPerformanceLogPage() {
   );
   const [viewingClientDoc, setViewingClientDoc] =
     useState<ClientDocView | null>(null);
+  const [completingClient, setCompletingClient] =
+    useState<CoaEvidenceClient | null>(null);
 
   const loadOverview = useCallback(async () => {
     setLoadingOverview(true);
@@ -255,6 +259,7 @@ export default function CoaPerformanceLogPage() {
       bits.push(client.variantKey.toUpperCase());
     }
     if (client.phone) bits.push(client.phone);
+    if (client.nidNumber) bits.push(`NID ${client.nidNumber}`);
     if (client.accountRef) bits.push(`Acc ${client.accountRef}`);
     if (client.simNumber) bits.push(`SIM ${client.simNumber}`);
     const data = client.data ?? {};
@@ -273,6 +278,11 @@ export default function CoaPerformanceLogPage() {
       bits.push(`${client.gpsLat.toFixed(4)}, ${client.gpsLng.toFixed(4)}`);
     }
     return bits.join(" · ");
+  }
+
+  function refreshAfterComplete() {
+    void loadOverview();
+    void loadEvidence();
   }
 
   function applyEvidencePreset(kind: "this" | "last" | "last3") {
@@ -415,7 +425,17 @@ export default function CoaPerformanceLogPage() {
             </Card>
           ) : (
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-              {rows.map(({ metric, actual, verified, target, remaining, percent, met }) => {
+              {rows.map(
+                ({
+                  metric,
+                  actual,
+                  verified,
+                  incomplete,
+                  target,
+                  remaining,
+                  percent,
+                  met,
+                }) => {
                 const Icon = iconForMetricKey(metric.key);
                 return (
                   <button
@@ -466,6 +486,12 @@ export default function CoaPerformanceLogPage() {
                           {verified ?? 0} verified
                         </p>
                       ) : null}
+                      {metric.key === "bk_accounts" &&
+                      (incomplete ?? 0) > 0 ? (
+                        <p className="text-[10px] tabular-nums text-warning">
+                          {incomplete} incomplete
+                        </p>
+                      ) : null}
                       <div className="h-1 overflow-hidden rounded-full bg-muted">
                         <div
                           className={cn(
@@ -488,7 +514,8 @@ export default function CoaPerformanceLogPage() {
                     </div>
                   </button>
                 );
-              })}
+              },
+              )}
             </div>
           )}
           {!loadingOverview && rows.length > 0 ? (
@@ -667,10 +694,29 @@ export default function CoaPerformanceLogPage() {
                                 key={client.id}
                                 className="flex flex-wrap items-center justify-between gap-2 text-sm"
                               >
-                                <span className="min-w-0 flex-1">
-                                  {clientSummary(client)}
+                                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                                  <span>{clientSummary(client)}</span>
+                                  {client.completionStatus === "incomplete" ? (
+                                    <StatusBadge
+                                      label="Incomplete"
+                                      tone="warning"
+                                      showIcon={false}
+                                    />
+                                  ) : null}
                                 </span>
                                 <div className="flex flex-wrap gap-1">
+                                  {client.completionStatus === "incomplete" ? (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="secondary"
+                                      onClick={() =>
+                                        setCompletingClient(client)
+                                      }
+                                    >
+                                      Add account #
+                                    </Button>
+                                  ) : null}
                                   {clientDocEntries(client.data).map((doc) => (
                                     <Button
                                       key={doc.fieldKey}
@@ -794,6 +840,14 @@ export default function CoaPerformanceLogPage() {
           }
         }}
         onSaved={onSavedLog}
+      />
+      <CompleteBkClientDialog
+        client={completingClient}
+        open={Boolean(completingClient)}
+        onOpenChange={(open) => {
+          if (!open) setCompletingClient(null);
+        }}
+        onSaved={refreshAfterComplete}
       />
       <LogFilesDialog
         metric={fileMetric}

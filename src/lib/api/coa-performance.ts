@@ -8,6 +8,8 @@ export interface CoaProgressRow {
   actual: number;
   /** Present for Ezinsure applicants (logged vs verified side by side). */
   verified?: number | null;
+  /** Present for BK accounts — applications still missing account number. */
+  incomplete?: number | null;
   target: number;
   remaining: number;
   percent: number;
@@ -18,6 +20,8 @@ export interface CoaProgress {
   month: string;
   rows: CoaProgressRow[];
 }
+
+export type CoaEvidenceCompletionStatus = "complete" | "incomplete";
 
 export interface CoaEvidenceClient {
   id: string;
@@ -33,6 +37,7 @@ export interface CoaEvidenceClient {
   gpsLng?: number;
   gpsPhotoKey?: string;
   stockUnitIds?: string[];
+  completionStatus?: CoaEvidenceCompletionStatus;
   customerReturnedAt?: string;
   customerReturnReason?: string;
   createdAt: string;
@@ -319,8 +324,41 @@ export const CLIENT_FIELD_REQUIREMENTS: Record<
   string,
   Array<keyof ClientRowInput>
 > = {
-  bk_accounts: ["phone", "email", "accountRef"],
+  bk_accounts: ["phone", "nidNumber"],
   ezinsure_agents_applied: ["phone", "email"],
   internet_subscriptions: ["phone", "simNumber"],
   internet_agents_applied: ["phone", "nidNumber"],
 };
+
+/** Extra optional fields shown in the log form beyond required. */
+export const CLIENT_OPTIONAL_FIELDS: Record<
+  string,
+  Array<keyof ClientRowInput>
+> = {
+  bk_accounts: ["email", "accountRef"],
+};
+
+export function updateCoaEvidenceClient(
+  clientId: string,
+  input: {
+    accountRef?: string;
+    email?: string;
+    phone?: string;
+    nidNumber?: string;
+    province?: string;
+    district?: string;
+    sector?: string;
+    cell?: string;
+  },
+) {
+  return runMutation(() =>
+    apiRequest<{
+      id: string;
+      completionStatus: CoaEvidenceCompletionStatus;
+      accountRef?: string;
+    }>(`/coa-performance/clients/${clientId}`, {
+      method: "PATCH",
+      body: input,
+    }),
+  );
+}

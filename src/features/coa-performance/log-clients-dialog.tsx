@@ -20,10 +20,16 @@ import {
 import { Input } from "@/components/ui/input";
 import {
   CLIENT_FIELD_REQUIREMENTS,
+  CLIENT_OPTIONAL_FIELDS,
   createCoaEntry,
   type ClientRowInput,
 } from "@/lib/api/coa-performance";
 import type { CoaMetric, CoaMetricVariant } from "@/lib/api/coa-metrics";
+import {
+  isValidNid,
+  nidInputProps,
+  normalizeNidDigits,
+} from "@/lib/validation/fields";
 
 type ClientFormField =
   | "fullName"
@@ -86,6 +92,9 @@ export function LogClientsDialog({
   const [saving, setSaving] = useState(false);
 
   const isEzinsure = metric?.key === "ezinsure_agents_applied";
+  const isBk = metric?.key === "bk_accounts";
+  const needsGeo = isEzinsure || isBk;
+  const geoDepth = isEzinsure ? "cell" : "sector";
 
   const requiredExtra = useMemo((): ClientFormField[] => {
     if (variant?.fieldSchema?.length) {
@@ -105,8 +114,17 @@ export function LogClientsDialog({
         .filter(Boolean) as ClientFormField[];
       return [...new Set<ClientFormField>(["fullName", ...mapped])];
     }
-    return [...new Set<ClientFormField>(["fullName", ...requiredExtra])];
-  }, [requiredExtra, variant]);
+    const optional = (metric
+      ? CLIENT_OPTIONAL_FIELDS[metric.key] ?? []
+      : []) as ClientFormField[];
+    return [
+      ...new Set<ClientFormField>([
+        "fullName",
+        ...requiredExtra,
+        ...optional,
+      ]),
+    ];
+  }, [metric, requiredExtra, variant]);
 
   function reset() {
     setClients([emptyClient()]);
@@ -128,17 +146,23 @@ export function LogClientsDialog({
           return;
         }
       }
-      if (isEzinsure) {
+      if (requiredExtra.includes("nidNumber")) {
+        const nid = normalizeNidDigits(String(client.nidNumber ?? ""));
+        if (!isValidNid(nid, { exact16: true })) {
+          toast.error(`Client ${i + 1}: National ID must be exactly 16 digits`);
+          return;
+        }
+      }
+      if (needsGeo) {
         const { province, district, sector, cell } = client.geo;
-        if (
-          !province.trim() ||
-          !district.trim() ||
-          !sector.trim() ||
-          !cell.trim()
-        ) {
+        if (!province.trim() || !district.trim() || !sector.trim()) {
           toast.error(
-            `Client ${i + 1}: province, district, sector, and cell are required`,
+            `Client ${i + 1}: province, district, and sector are required`,
           );
+          return;
+        }
+        if (isEzinsure && !cell.trim()) {
+          toast.error(`Client ${i + 1}: cell is required`);
           return;
         }
       }
@@ -154,16 +178,18 @@ export function LogClientsDialog({
         fullName: c.fullName?.trim() || "",
         phone: c.phone?.trim() || undefined,
         email: c.email?.trim() || undefined,
-        nidNumber: c.nidNumber?.trim() || undefined,
+        nidNumber: c.nidNumber?.trim()
+          ? normalizeNidDigits(c.nidNumber)
+          : undefined,
         accountRef: c.accountRef?.trim() || undefined,
         simNumber: c.simNumber?.trim() || undefined,
         variantKey: variant?.key,
-        ...(isEzinsure
+        ...(needsGeo
           ? {
               province: c.geo.province.trim(),
               district: c.geo.district.trim(),
               sector: c.geo.sector.trim(),
-              cell: c.geo.cell.trim(),
+              ...(isEzinsure ? { cell: c.geo.cell.trim() } : {}),
             }
           : {}),
       })),
@@ -175,9 +201,16 @@ export function LogClientsDialog({
       return;
     }
 
+    const incompleteCount = isBk
+      ? clients.filter((c) => !String(c.accountRef ?? "").trim()).length
+      : 0;
     toast.success(
       `Logged ${clients.length} ${isEzinsure ? "applicant" : "client"}${
         clients.length === 1 ? "" : "s"
+      }${
+        incompleteCount > 0
+          ? ` · ${incompleteCount} incomplete (add account number later)`
+          : ""
       }`,
     );
     reset();
@@ -199,9 +232,11 @@ export function LogClientsDialog({
             Log {variant?.label ?? metric?.label ?? "performance"}
           </DialogTitle>
           <DialogDescription>
-            {isEzinsure
-              ? `Add Ezinsure applicants for ${month}. Include phone, email, and location down to cell.`
-              : `Add one or more clients for ${month}. Required fields depend on this service line.`}
+            {isBk
+              ? `Add BK clients for ${month}. Account number can be added later — those rows stay Incomplete until completed.`
+              : isEzinsure
+                ? `Add Ezinsure applicants for ${month}. Include phone, email, and location down to cell.`
+                : `Add one or more clients for ${month}. Required fields depend on this service line.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -230,37 +265,52 @@ export function LogClientsDialog({
                 ) : null}
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                {visibleFields.map((field) => (
-                  <FormField
-                    key={field}
-                    label={FIELD_LABELS[field]}
-                    required={
-                      field === "fullName" || requiredExtra.includes(field)
-                    }
-                    className={
-                      field === "fullName" ? "sm:col-span-2" : undefined
-                    }
-                  >
-                    <Input
-                      value={String(client[field] ?? "")}
-                      onChange={(e) =>
-                        setClients((rows) =>
-                          rows.map((row, i) =>
-                            i === index
-                              ? { ...row, [field]: e.target.value }
-                              : row,
-                          ),
-                        )
+                {visibleFields.map((field) => {
+                  const required =
+                    field === "fullName" || requiredExtra.includes(field);
+                  return (
+                    <FormField
+                      key={field}
+                      label={FIELD_LABELS[field]}
+                      required={required}
+                      className={
+                        field === "fullName" || field === "accountRef"
+                          ? "sm:col-span-2"
+                          : undefined
                       }
-                      required={
-                        field === "fullName" || requiredExtra.includes(field)
-                      }
-                      type={field === "email" ? "email" : "text"}
-                    />
-                  </FormField>
-                ))}
+                    >
+                      <Input
+                        value={String(client[field] ?? "")}
+                        onChange={(e) =>
+                          setClients((rows) =>
+                            rows.map((row, i) =>
+                              i === index
+                                ? {
+                                    ...row,
+                                    [field]:
+                                      field === "nidNumber"
+                                        ? normalizeNidDigits(e.target.value)
+                                        : e.target.value,
+                                  }
+                                : row,
+                            ),
+                          )
+                        }
+                        required={required}
+                        type={field === "email" ? "email" : "text"}
+                        {...(field === "nidNumber" ? nidInputProps() : {})}
+                      />
+                      {field === "accountRef" && isBk ? (
+                        <p className="text-xs text-muted-foreground">
+                          Optional now — leave blank to save as Incomplete and
+                          add the account number later.
+                        </p>
+                      ) : null}
+                    </FormField>
+                  );
+                })}
               </div>
-              {isEzinsure ? (
+              {needsGeo ? (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <CascadingGeoFields
                     value={client.geo}
@@ -271,7 +321,7 @@ export function LogClientsDialog({
                         ),
                       )
                     }
-                    depth="cell"
+                    depth={geoDepth}
                     required
                   />
                 </div>
