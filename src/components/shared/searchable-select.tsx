@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
-  type MouseEvent,
+  type MouseEvent as ReactMouseEvent,
 } from "react";
 import { Check, ChevronsUpDown, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -108,7 +108,7 @@ export function SearchableSelect({
 
   useEffect(() => {
     if (!open) return;
-    function onPointerDown(event: MouseEvent) {
+    function onPointerDown(event: globalThis.MouseEvent) {
       if (!rootRef.current?.contains(event.target as Node)) {
         setOpen(false);
         setQuery("");
@@ -131,7 +131,7 @@ export function SearchableSelect({
     setQuery("");
   }
 
-  function clearSelection(event: MouseEvent) {
+  function clearSelection(event: ReactMouseEvent) {
     event.stopPropagation();
     onChange("");
     setQuery("");
