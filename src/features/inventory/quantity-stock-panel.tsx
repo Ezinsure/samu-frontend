@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import type { StockQuantityBalanceRow } from "@/lib/api/stock";
 
 interface QuantityStockPanelProps {
@@ -25,7 +27,7 @@ export function QuantityStockPanel({
         <h2 className="text-sm font-semibold">Quantity stock</h2>
         <p className="text-xs text-muted-foreground">
           {audience === "holder"
-            ? "These items are held as a count (no serial list). Enter the serial when you sell or activate for a customer."
+            ? "These items are held as a count (no serial list). Enter the serial when you sell or activate for a customer. Unused SIMs return by quantity."
             : "Quantity pools without individual serials until sale or activation."}
         </p>
       </div>
@@ -35,16 +37,27 @@ export function QuantityStockPanel({
             key={row.type.id}
             className="border-info/30 bg-info-bg/40 shadow-none"
           >
-            <CardContent className="flex flex-col gap-1 p-4 sm:p-5">
-              <p className="text-xs font-medium uppercase tracking-wide text-info">
-                {row.type.label}
-              </p>
-              <p className="text-3xl font-semibold tabular-nums text-foreground">
-                {row.quantity.toLocaleString()}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                on hand · serials captured at sale
-              </p>
+            <CardContent className="flex flex-col gap-3 p-4 sm:p-5">
+              <div className="flex flex-col gap-1">
+                <p className="text-xs font-medium uppercase tracking-wide text-info">
+                  {row.type.label}
+                </p>
+                <p className="text-3xl font-semibold tabular-nums text-foreground">
+                  {row.quantity.toLocaleString()}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  on hand · serials captured at sale
+                </p>
+              </div>
+              {audience === "holder" && row.quantity > 0 ? (
+                <Button asChild variant="secondary" size="sm" className="w-fit">
+                  <Link
+                    href={`/my-stock/returns?mode=quantity&type=${encodeURIComponent(row.type.key)}`}
+                  >
+                    Return SIMs
+                  </Link>
+                </Button>
+              ) : null}
             </CardContent>
           </Card>
         ))}

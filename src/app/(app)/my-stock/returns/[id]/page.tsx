@@ -46,7 +46,7 @@ export default function MyStockReturnDetailPage() {
     <div className="space-y-6">
       <PageHeader
         title="Return application"
-        description="Edit lines, confirm the current revision, and track activity with the office."
+        description="SIM quantity returns credit warehouse immediately. Serialized returns need dual confirmation with the office."
       />
       {error ? (
         <ErrorState
