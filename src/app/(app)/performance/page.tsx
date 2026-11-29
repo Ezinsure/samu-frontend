@@ -8,6 +8,7 @@ import { DocumentViewer } from "@/components/shared/document-viewer";
 import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { PermissionDenied } from "@/components/shared/permission-denied";
+import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,10 +37,17 @@ import {
   getCoaGpsPhotoUrl,
   getMyCoaProgress,
   listCoaEntries,
+  listCoaIremboRecruits,
   type CoaEvidenceClient,
+  type CoaIremboRecruit,
   type CoaPerformanceEntry,
   type CoaProgressRow,
 } from "@/lib/api/coa-performance";
+
+type PendingDelete =
+  | { kind: "entry"; id: string; label: string }
+  | { kind: "client"; id: string; label: string }
+  | { kind: "file"; id: string; label: string };
 
 type ClientDocView = {
   storageKey: string;
@@ -144,6 +152,11 @@ export default function CoaPerformanceLogPage() {
     useState<ClientDocView | null>(null);
   const [completingClient, setCompletingClient] =
     useState<CoaEvidenceClient | null>(null);
+  const [iremboRecruits, setIremboRecruits] = useState<CoaIremboRecruit[]>([]);
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(
+    null,
+  );
+  const [deleting, setDeleting] = useState(false);
 
   const loadOverview = useCallback(async () => {
     setLoadingOverview(true);
@@ -164,12 +177,26 @@ export default function CoaPerformanceLogPage() {
     setLoadingEvidence(true);
     setError(null);
     try {
-      const entryList = await listCoaEntries({
-        monthFrom: evidenceFrom,
-        monthTo: evidenceTo,
-        metricKey: metricKey === "all" ? undefined : metricKey,
-      });
+      const includeIrembo =
+        metricKey === "all" || metricKey === "irembo_agents_applied";
+      const includeEntries = metricKey !== "irembo_agents_applied";
+      const [entryList, recruits] = await Promise.all([
+        includeEntries
+          ? listCoaEntries({
+              monthFrom: evidenceFrom,
+              monthTo: evidenceTo,
+              metricKey: metricKey === "all" ? undefined : metricKey,
+            })
+          : Promise.resolve([] as CoaPerformanceEntry[]),
+        includeIrembo
+          ? listCoaIremboRecruits({
+              monthFrom: evidenceFrom,
+              monthTo: evidenceTo,
+            })
+          : Promise.resolve([] as CoaIremboRecruit[]),
+      ]);
       setEntries(entryList);
+      setIremboRecruits(recruits);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not load evidence",
@@ -302,35 +329,28 @@ export default function CoaPerformanceLogPage() {
     setEvidenceTo(now);
   }
 
-  async function removeEntry(id: string) {
-    const result = await deleteCoaEntry(id);
+  async function confirmPendingDelete() {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    const result =
+      pendingDelete.kind === "entry"
+        ? await deleteCoaEntry(pendingDelete.id)
+        : pendingDelete.kind === "client"
+          ? await deleteCoaClient(pendingDelete.id)
+          : await deleteCoaEvidenceFile(pendingDelete.id);
+    setDeleting(false);
     if (!result.ok) {
       toast.error(result.error);
       return;
     }
-    toast.success("Entry removed");
-    void loadEvidence();
-    void loadOverview();
-  }
-
-  async function removeClient(id: string) {
-    const result = await deleteCoaClient(id);
-    if (!result.ok) {
-      toast.error(result.error);
-      return;
-    }
-    toast.success("Client removed");
-    void loadEvidence();
-    void loadOverview();
-  }
-
-  async function removeFile(id: string) {
-    const result = await deleteCoaEvidenceFile(id);
-    if (!result.ok) {
-      toast.error(result.error);
-      return;
-    }
-    toast.success("File removed");
+    toast.success(
+      pendingDelete.kind === "entry"
+        ? "Entry deleted"
+        : pendingDelete.kind === "client"
+          ? "Client removed"
+          : "File removed",
+    );
+    setPendingDelete(null);
     void loadEvidence();
     void loadOverview();
   }
@@ -635,7 +655,7 @@ export default function CoaPerformanceLogPage() {
                 <Skeleton key={i} className="h-28 w-full" />
               ))}
             </div>
-          ) : entries.length === 0 ? (
+          ) : entries.length === 0 && iremboRecruits.length === 0 ? (
             <Card>
               <CardContent className="py-10 text-center text-sm text-foreground-muted">
                 No evidence logged for this period
@@ -644,6 +664,62 @@ export default function CoaPerformanceLogPage() {
             </Card>
           ) : (
             <div className="space-y-4">
+              {iremboRecruits.length > 0 &&
+              (metricKey === "all" ||
+                metricKey === "irembo_agents_applied") ? (
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-base">
+                      Irembo agent applications
+                    </CardTitle>
+                    <p className="text-xs text-foreground-muted">
+                      {iremboRecruits.length} recruit
+                      {iremboRecruits.length === 1 ? "" : "s"} counted
+                      automatically from your invite link and network
+                      registrations · read-only
+                    </p>
+                  </CardHeader>
+                  <CardContent>
+                    <ul className="space-y-2">
+                      {iremboRecruits.map((recruit) => (
+                        <li
+                          key={recruit.id}
+                          className="rounded-md border border-border p-3 text-sm"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="min-w-0 space-y-0.5">
+                              <p className="font-medium">{recruit.name}</p>
+                              <p className="text-xs text-foreground-muted">
+                                {[
+                                  recruit.phone,
+                                  recruit.district,
+                                  recruit.sector,
+                                  new Date(recruit.createdAt).toLocaleString(),
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </p>
+                            </div>
+                            <StatusBadge
+                              label={
+                                recruit.source === "invite_link"
+                                  ? "Invite link"
+                                  : "Logged by you"
+                              }
+                              tone={
+                                recruit.source === "invite_link"
+                                  ? "info"
+                                  : "neutral"
+                              }
+                              showIcon={false}
+                            />
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </CardContent>
+                </Card>
+              ) : null}
               {groupedEvidence.map((group) => (
                 <Card key={group.key}>
                   <CardHeader className="pb-2">
@@ -682,7 +758,13 @@ export default function CoaPerformanceLogPage() {
                             type="button"
                             size="sm"
                             variant="outline"
-                            onClick={() => void removeEntry(entry.id)}
+                            onClick={() =>
+                              setPendingDelete({
+                                kind: "entry",
+                                id: entry.id,
+                                label: `${entry.metricLabel ?? entry.metricKey ?? "entry"} · ${entry.month}`,
+                              })
+                            }
                           >
                             Delete entry
                           </Button>
@@ -749,7 +831,13 @@ export default function CoaPerformanceLogPage() {
                                     type="button"
                                     size="sm"
                                     variant="ghost"
-                                    onClick={() => void removeClient(client.id)}
+                                    onClick={() =>
+                                      setPendingDelete({
+                                        kind: "client",
+                                        id: client.id,
+                                        label: client.fullName,
+                                      })
+                                    }
                                   >
                                     Remove
                                   </Button>
@@ -782,7 +870,13 @@ export default function CoaPerformanceLogPage() {
                                     type="button"
                                     size="sm"
                                     variant="ghost"
-                                    onClick={() => void removeFile(file.id)}
+                                    onClick={() =>
+                                      setPendingDelete({
+                                        kind: "file",
+                                        id: file.id,
+                                        label: file.originalName,
+                                      })
+                                    }
                                   >
                                     Remove
                                   </Button>
@@ -848,6 +942,28 @@ export default function CoaPerformanceLogPage() {
           if (!open) setCompletingClient(null);
         }}
         onSaved={refreshAfterComplete}
+      />
+      <ConfirmActionDialog
+        open={Boolean(pendingDelete)}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setPendingDelete(null);
+        }}
+        title={
+          pendingDelete?.kind === "entry"
+            ? "Delete this evidence entry?"
+            : pendingDelete?.kind === "client"
+              ? "Remove this client?"
+              : "Remove this file?"
+        }
+        description={
+          pendingDelete
+            ? `“${pendingDelete.label}” will be permanently deleted. This action cannot be undone.`
+            : ""
+        }
+        confirmLabel="Delete permanently"
+        destructive
+        busy={deleting}
+        onConfirm={confirmPendingDelete}
       />
       <LogFilesDialog
         metric={fileMetric}
