@@ -22,6 +22,9 @@ import {
   cancelStockReturn,
   commentStockReturn,
   confirmStockReturn,
+  formatTransferContents,
+  isQuantityTransfer,
+  returnReasonLabel,
   submitStockReturn,
   transferStatusLabel,
   transferStatusTone,
@@ -48,8 +51,10 @@ export function ReturnApplicationView({
   const router = useRouter();
   const isAdmin = user.role === "ADMIN";
   const isHolder = transfer.fromUser?.id === user.userId;
+  const quantityReturn = isQuantityTransfer(transfer);
   const open =
-    transfer.status === "draft" || transfer.status === "pending";
+    !quantityReturn &&
+    (transfer.status === "draft" || transfer.status === "pending");
 
   const [reasonCode, setReasonCode] = useState<ReturnReasonCode>(
     (transfer.reasonCode as ReturnReasonCode) || "no_sales",
@@ -78,7 +83,23 @@ export function ReturnApplicationView({
   }, [transfer]);
 
   const stepper = useMemo(() => {
-    const steps = [
+    if (quantityReturn) {
+      return [
+        {
+          key: "submitted",
+          label: "Returned by count",
+          done: transfer.status !== "draft" && transfer.status !== "cancelled",
+          active: transfer.status === "draft",
+        },
+        {
+          key: "done",
+          label: "Warehouse credited",
+          done: transfer.status === "accepted",
+          active: transfer.status === "accepted",
+        },
+      ];
+    }
+    return [
       {
         key: "draft",
         label: "Draft",
@@ -103,8 +124,7 @@ export function ReturnApplicationView({
         active: false,
       },
     ];
-    return steps;
-  }, [transfer.status]);
+  }, [transfer.status, quantityReturn]);
 
   async function saveEdits() {
     setSaving(true);
@@ -188,6 +208,132 @@ export function ReturnApplicationView({
     setComment("");
     toast.success("Comment added");
     onChanged(result.data);
+  }
+
+  if (quantityReturn) {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge
+            label={
+              transfer.status === "accepted"
+                ? "Returned"
+                : transferStatusLabel(transfer.status)
+            }
+            tone={transferStatusTone(transfer.status)}
+          />
+          <span className="text-sm text-muted-foreground">
+            SIM quantity return · no serials
+          </span>
+          <Button asChild variant="secondary" size="sm" className="ml-auto">
+            <Link href={backHref}>Back</Link>
+          </Button>
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-2">
+          {stepper.map((step) => (
+            <div
+              key={step.key}
+              className={`rounded-[var(--radius-md)] border px-3 py-2 text-sm ${
+                step.active
+                  ? "border-primary bg-primary/5"
+                  : step.done
+                    ? "border-border bg-muted/30"
+                    : "border-border"
+              }`}
+            >
+              <p className="font-medium">{step.label}</p>
+              <p className="text-xs text-muted-foreground">
+                {step.done ? "Done" : step.active ? "Current" : "Next"}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Returned quantity</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            <p className="text-2xl font-semibold tabular-nums">
+              {formatTransferContents(transfer)}
+            </p>
+            <p>
+              <span className="text-muted-foreground">Reason · </span>
+              {returnReasonLabel(transfer.reasonCode)}
+            </p>
+            {transfer.note ? (
+              <p className="text-muted-foreground">{transfer.note}</p>
+            ) : null}
+            <p className="text-muted-foreground">
+              From {transfer.fromUser?.name ?? "holder"}
+              {transfer.status === "accepted"
+                ? " · credited to warehouse immediately (no office confirm step)."
+                : null}
+            </p>
+            {transfer.status === "draft" ? (
+              <p className="text-xs text-destructive">
+                This is an incomplete quantity draft. Cancel it and create a new
+                SIM quantity return to move stock.
+              </p>
+            ) : null}
+          </CardContent>
+        </Card>
+
+        {transfer.status === "draft" && (isHolder || isAdmin) ? (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Actions</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={saving}
+                onClick={() => void handleCancel()}
+              >
+                Cancel draft
+              </Button>
+            </CardContent>
+          </Card>
+        ) : null}
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Activity</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {transfer.events.map((event) => (
+              <div
+                key={event.id}
+                className="rounded-[var(--radius-md)] border border-border/70 px-3 py-2 text-sm"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{event.type}</span>
+                  <span className="text-muted-foreground">
+                    {event.actor.name}
+                  </span>
+                  <span className="ml-auto text-xs text-muted-foreground">
+                    {new Date(event.createdAt).toLocaleString()}
+                  </span>
+                </div>
+                {event.note ? (
+                  <p className="mt-1 text-muted-foreground">{event.note}</p>
+                ) : null}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => router.push(backHref)}
+        >
+          Done
+        </Button>
+      </div>
+    );
   }
 
   return (

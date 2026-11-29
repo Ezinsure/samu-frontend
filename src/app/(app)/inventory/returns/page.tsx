@@ -10,7 +10,10 @@ import type { DataTableColumn } from "@/components/shared/data-table";
 import { InventorySubnav } from "@/features/inventory/inventory-subnav";
 import {
   canManageStock,
+  formatTransferContents,
   getStockTransfers,
+  isQuantityTransfer,
+  returnReasonLabel,
   transferStatusLabel,
   transferStatusTone,
   type StockTransfer,
@@ -40,20 +43,24 @@ export default function InventoryReturnsPage() {
     },
     {
       id: "items",
-      header: "Devices",
-      cell: (row) => String(row.itemCount),
+      header: "Contents",
+      cell: (row) => formatTransferContents(row),
     },
     {
       id: "reason",
       header: "Reason",
-      cell: (row) => row.reasonCode ?? "—",
+      cell: (row) => returnReasonLabel(row.reasonCode),
     },
     {
       id: "status",
       header: "Status",
       cell: (row) => (
         <StatusBadge
-          label={transferStatusLabel(row.status)}
+          label={
+            isQuantityTransfer(row) && row.status === "accepted"
+              ? "Returned"
+              : transferStatusLabel(row.status)
+          }
           tone={transferStatusTone(row.status)}
         />
       ),
@@ -62,7 +69,9 @@ export default function InventoryReturnsPage() {
       id: "confirm",
       header: "Confirmations",
       cell: (row) =>
-        `H:${row.holderConfirmed ? "✓" : "·"} O:${row.officeConfirmed ? "✓" : "·"}`,
+        isQuantityTransfer(row)
+          ? "Qty · immediate"
+          : `H:${row.holderConfirmed ? "✓" : "·"} O:${row.officeConfirmed ? "✓" : "·"}`,
     },
     {
       id: "actions",
@@ -91,7 +100,7 @@ export default function InventoryReturnsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Returns"
-        description="Review TC/COA return-to-office applications. Edits bump the revision; stock moves only when both sides confirm. Faulty returns enter the faulty queue automatically."
+        description="Review TC/COA returns. SIM quantity returns credit warehouse immediately; serialized returns move after dual confirmation. Faulty serialized returns enter the faulty queue."
       />
       <InventorySubnav />
 

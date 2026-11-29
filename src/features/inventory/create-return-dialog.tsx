@@ -41,12 +41,18 @@ interface CreateReturnDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated: (id: string) => void;
+  /** Prefer SIM quantity mode when the dialog opens (holder with qty stock). */
+  defaultMode?: "serials" | "quantity";
+  /** Prefill quantity type (e.g. from My stock panel). */
+  defaultTypeKey?: string;
 }
 
 export function CreateReturnDialog({
   open,
   onOpenChange,
   onCreated,
+  defaultMode,
+  defaultTypeKey,
 }: CreateReturnDialogProps) {
   const { user } = useAuth();
   const [units, setUnits] = useState<AvailableStockUnit[]>([]);
@@ -72,12 +78,16 @@ export function CreateReturnDialog({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  const isAdmin = user?.role === "ADMIN";
   const quantityTypes = useMemo(
     () => types.filter((t) => isQuantityTrackedType(t)),
     [types],
   );
+  const canUseQuantityMode = !isAdmin && quantityTypes.length > 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const qtyNumber = Math.max(1, Number(quantity) || 1);
+  const remainingAfter =
+    qtyOnHand != null ? Math.max(0, qtyOnHand - qtyNumber) : null;
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -96,9 +106,7 @@ export function CreateReturnDialog({
         pageSize: PAGE_SIZE,
         search: debouncedSearch || undefined,
         typeKey: typeKey === "all" ? undefined : typeKey,
-        // Admin available list is global unless scoped; TC/COA are already self-scoped.
-        holderUserId:
-          user?.role === "ADMIN" ? user.userId : undefined,
+        holderUserId: user?.role === "ADMIN" ? user.userId : undefined,
       });
       setUnits(pageData.data);
       setTotal(pageData.total);
@@ -122,20 +130,58 @@ export function CreateReturnDialog({
     setSearch("");
     setDebouncedSearch("");
     setTypeKey("all");
-    setReturnMode("serials");
-    setQtyTypeKey("");
     setQuantity("1");
     setQtyOnHand(null);
     setPage(1);
-    void getStockTypes()
-      .then((rows) => {
+    setReturnMode("serials");
+    setQtyTypeKey("");
+
+    let cancelled = false;
+    void Promise.all([
+      getStockTypes(),
+      user?.role !== "ADMIN"
+        ? getStockBalances({ mine: true }).catch(() => [])
+        : Promise.resolve([]),
+    ])
+      .then(([rows, balances]) => {
+        if (cancelled) return;
         const enabled = rows.filter((t) => t.enabled);
         setTypes(enabled);
-        const firstQty = enabled.find((t) => isQuantityTrackedType(t));
-        if (firstQty) setQtyTypeKey(firstQty.key);
+        const qtyTypes = enabled.filter((t) => isQuantityTrackedType(t));
+        if (user?.role === "ADMIN" || qtyTypes.length === 0) {
+          setReturnMode("serials");
+          return;
+        }
+
+        const preferQuantity = defaultMode !== "serials";
+        setReturnMode(preferQuantity ? "quantity" : "serials");
+
+        const balanceByKey = new Map(
+          balances.map((row) => [row.type.key, row.quantity] as const),
+        );
+        const preferredFromProp =
+          defaultTypeKey && qtyTypes.some((t) => t.key === defaultTypeKey)
+            ? defaultTypeKey
+            : null;
+        const withStock = qtyTypes
+          .map((t) => ({
+            key: t.key,
+            qty: balanceByKey.get(t.key) ?? 0,
+          }))
+          .sort((a, b) => b.qty - a.qty);
+        const bestWithStock = withStock.find((row) => row.qty > 0)?.key;
+        setQtyTypeKey(
+          preferredFromProp ?? bestWithStock ?? qtyTypes[0]?.key ?? "",
+        );
       })
-      .catch(() => setTypes([]));
-  }, [open]);
+      .catch(() => {
+        if (!cancelled) setTypes([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, user?.role, defaultMode, defaultTypeKey]);
 
   useEffect(() => {
     if (returnMode === "serials") void loadUnits();
@@ -198,53 +244,59 @@ export function CreateReturnDialog({
     return parts.length ? parts.join("\n") : undefined;
   }
 
-  async function handleCreate(submit: boolean) {
+  async function handleQuantityReturn() {
     if (reasonCode === "other" && !otherReason.trim()) {
       toast.error("Please specify the return reason");
       return;
     }
-
-    if (returnMode === "quantity") {
-      if (!qtyTypeKey) {
-        toast.error("Choose a SIM type to return");
-        return;
-      }
-      if (qtyOnHand == null || qtyOnHand < 1) {
-        toast.error("No quantity on hand to return");
-        return;
-      }
-      if (qtyNumber > qtyOnHand) {
-        toast.error(`Only ${qtyOnHand} on hand`);
-        return;
-      }
-      if (user?.role === "ADMIN") {
-        toast.error("Quantity returns are for TC/COA holders");
-        return;
-      }
-
-      setSaving(true);
-      const result = await createQuantityStockReturn({
-        typeKey: qtyTypeKey,
-        quantity: qtyNumber,
-        reasonCode,
-        note: buildNote(),
-        submit,
-      });
-      setSaving(false);
-      if (!result.ok) {
-        toast.error("Could not return SIMs", { description: result.error });
-        return;
-      }
-      toast.success(
-        submit
-          ? `Returned ${qtyNumber} SIM${qtyNumber === 1 ? "" : "s"} to warehouse`
-          : "Quantity return draft saved",
-      );
-      onOpenChange(false);
-      onCreated(result.data.id);
+    if (!qtyTypeKey) {
+      toast.error("Choose a SIM type to return");
+      return;
+    }
+    if (qtyOnHand == null || qtyOnHand < 1) {
+      toast.error("No SIMs on hand to return");
+      return;
+    }
+    if (qtyNumber > qtyOnHand) {
+      toast.error(`Only ${qtyOnHand} on hand`);
+      return;
+    }
+    if (isAdmin) {
+      toast.error("Quantity returns are for TC/COA holders");
       return;
     }
 
+    setSaving(true);
+    const result = await createQuantityStockReturn({
+      typeKey: qtyTypeKey,
+      quantity: qtyNumber,
+      reasonCode,
+      note: buildNote(),
+      submit: true,
+    });
+    setSaving(false);
+    if (!result.ok) {
+      toast.error("Could not return SIMs", { description: result.error });
+      return;
+    }
+    toast.success(
+      `Returned ${qtyNumber} SIM${qtyNumber === 1 ? "" : "s"} to warehouse`,
+      {
+        description:
+          remainingAfter != null
+            ? `${remainingAfter.toLocaleString()} remaining on hand`
+            : undefined,
+      },
+    );
+    onOpenChange(false);
+    onCreated(result.data.id);
+  }
+
+  async function handleSerialCreate(submit: boolean) {
+    if (reasonCode === "other" && !otherReason.trim()) {
+      toast.error("Please specify the return reason");
+      return;
+    }
     if (selected.size === 0) {
       toast.error("Select at least one serial");
       return;
@@ -268,6 +320,13 @@ export function CreateReturnDialog({
   }
 
   const selectedList = useMemo(() => [...selected.values()], [selected]);
+  const quantityDisabled =
+    saving ||
+    !qtyTypeKey ||
+    qtyOnHand == null ||
+    qtyOnHand < 1 ||
+    qtyNumber > qtyOnHand ||
+    (reasonCode === "other" && !otherReason.trim());
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -275,22 +334,15 @@ export function CreateReturnDialog({
         <DialogHeader>
           <DialogTitle>Return devices to office</DialogTitle>
           <DialogDescription>
-            Return unused SIMs by quantity, or serialized devices by serial.
-            Serialized returns move after dual confirmation.
+            {returnMode === "quantity"
+              ? "Return unused SIMs by count — no serial numbers needed. Stock leaves your balance immediately."
+              : "Return serialized devices by serial. Stock moves after you and the office both confirm."}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
-          {quantityTypes.length > 0 && user?.role !== "ADMIN" ? (
+          {canUseQuantityMode ? (
             <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant={returnMode === "serials" ? "default" : "secondary"}
-                onClick={() => setReturnMode("serials")}
-              >
-                Serial devices
-              </Button>
               <Button
                 type="button"
                 size="sm"
@@ -298,6 +350,14 @@ export function CreateReturnDialog({
                 onClick={() => setReturnMode("quantity")}
               >
                 SIM quantity
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={returnMode === "serials" ? "default" : "secondary"}
+                onClick={() => setReturnMode("serials")}
+              >
+                Serial devices
               </Button>
             </div>
           ) : null}
@@ -334,7 +394,7 @@ export function CreateReturnDialog({
             </FormField>
           ) : null}
 
-          {returnMode === "quantity" ? (
+          {returnMode === "quantity" && canUseQuantityMode ? (
             <div className="space-y-3">
               <FormField label="SIM type" required>
                 <Select value={qtyTypeKey} onValueChange={setQtyTypeKey}>
@@ -350,13 +410,23 @@ export function CreateReturnDialog({
                   </SelectContent>
                 </Select>
               </FormField>
+
               <div className="rounded-[var(--radius-md)] border border-border p-3 text-sm">
                 <p className="text-muted-foreground">On hand</p>
                 <p className="mt-1 text-2xl font-semibold tabular-nums">
                   {loadingQty ? "…" : (qtyOnHand ?? 0).toLocaleString()}
                 </p>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  SIMs are tracked as a count. Enter how many unused cards to
+                  send back — serials are only needed when you sell or activate.
+                </p>
               </div>
-              <FormField label="Quantity to return" htmlFor="return-qty" required>
+
+              <FormField
+                label="Quantity to return"
+                htmlFor="return-qty"
+                required
+              >
                 <Input
                   id="return-qty"
                   type="number"
@@ -366,10 +436,31 @@ export function CreateReturnDialog({
                   onChange={(e) => setQuantity(e.target.value)}
                 />
               </FormField>
+
+              {!loadingQty && qtyOnHand != null && qtyOnHand > 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  After this return you will have{" "}
+                  <span className="font-medium tabular-nums text-foreground">
+                    {remainingAfter?.toLocaleString() ?? "—"}
+                  </span>{" "}
+                  on hand.
+                </p>
+              ) : null}
+
+              {!loadingQty && qtyOnHand === 0 ? (
+                <p className="text-xs text-destructive">
+                  No SIMs on hand for this type. Accept an assignment first, or
+                  pick another type.
+                </p>
+              ) : null}
             </div>
           ) : (
             <FormField label="Devices" required>
               <div className="space-y-3 rounded-[var(--radius-md)] border border-border p-3">
+                <p className="text-xs text-muted-foreground">
+                  Routers, smartphones, and other serialized stock. Quantity
+                  SIMs use the SIM quantity tab.
+                </p>
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                   <Input
                     value={search}
@@ -423,7 +514,7 @@ export function CreateReturnDialog({
                     </p>
                   ) : units.length === 0 ? (
                     <p className="px-3 py-8 text-center text-sm text-muted-foreground">
-                      No returnable units match these filters.
+                      No returnable serialized units match these filters.
                     </p>
                   ) : (
                     <table className="w-full text-left text-sm">
@@ -529,21 +620,35 @@ export function CreateReturnDialog({
         </div>
 
         <DialogFooter className="gap-2 sm:gap-0">
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={saving}
-            onClick={() => void handleCreate(false)}
-          >
-            Save draft
-          </Button>
-          <Button
-            type="button"
-            disabled={saving}
-            onClick={() => void handleCreate(true)}
-          >
-            Submit
-          </Button>
+          {returnMode === "quantity" && canUseQuantityMode ? (
+            <Button
+              type="button"
+              disabled={quantityDisabled}
+              onClick={() => void handleQuantityReturn()}
+            >
+              {saving
+                ? "Returning…"
+                : `Return ${qtyNumber} SIM${qtyNumber === 1 ? "" : "s"}`}
+            </Button>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={saving || selected.size === 0}
+                onClick={() => void handleSerialCreate(false)}
+              >
+                Save draft
+              </Button>
+              <Button
+                type="button"
+                disabled={saving || selected.size === 0}
+                onClick={() => void handleSerialCreate(true)}
+              >
+                Submit
+              </Button>
+            </>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

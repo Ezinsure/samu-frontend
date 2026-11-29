@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { PermissionDenied } from "@/components/shared/permission-denied";
@@ -13,7 +13,10 @@ import { CoapListTable } from "@/features/coap/coap-list-table";
 import type { DataTableColumn } from "@/components/shared/data-table";
 import {
   canUseMyStock,
+  formatTransferContents,
   getStockTransfers,
+  isQuantityTransfer,
+  returnReasonLabel,
   transferStatusLabel,
   transferStatusTone,
   type StockTransfer,
@@ -27,10 +30,26 @@ const PAGE_SIZE = 20;
 export default function MyStockReturnsPage() {
   const { user } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [createOpen, setCreateOpen] = useState(false);
+  const [defaultMode, setDefaultMode] = useState<"serials" | "quantity">(
+    "quantity",
+  );
+  const [defaultTypeKey, setDefaultTypeKey] = useState<string | undefined>();
   const { filters, applied, key, setPage } = useListFilters({
     search: "",
   });
+
+  useEffect(() => {
+    const mode = searchParams.get("mode");
+    const type = searchParams.get("type")?.trim() || undefined;
+    if (mode === "quantity" || type) {
+      setDefaultMode("quantity");
+      setDefaultTypeKey(type);
+      setCreateOpen(true);
+      router.replace("/my-stock/returns", { scroll: false });
+    }
+  }, [searchParams, router]);
 
   const columns: DataTableColumn<StockTransfer>[] = [
     {
@@ -40,20 +59,24 @@ export default function MyStockReturnsPage() {
     },
     {
       id: "items",
-      header: "Devices",
-      cell: (row) => `${row.itemCount}`,
+      header: "Contents",
+      cell: (row) => formatTransferContents(row),
     },
     {
       id: "reason",
       header: "Reason",
-      cell: (row) => row.reasonCode ?? "—",
+      cell: (row) => returnReasonLabel(row.reasonCode),
     },
     {
       id: "status",
       header: "Status",
       cell: (row) => (
         <StatusBadge
-          label={transferStatusLabel(row.status)}
+          label={
+            isQuantityTransfer(row) && row.status === "accepted"
+              ? "Returned"
+              : transferStatusLabel(row.status)
+          }
           tone={transferStatusTone(row.status)}
         />
       ),
@@ -61,7 +84,8 @@ export default function MyStockReturnsPage() {
     {
       id: "rev",
       header: "Rev",
-      cell: (row) => String(row.revision),
+      cell: (row) =>
+        isQuantityTransfer(row) ? "—" : String(row.revision),
     },
     {
       id: "actions",
@@ -91,9 +115,16 @@ export default function MyStockReturnsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Return to office"
-        description="Draft or submit devices back to the warehouse. Stock moves only after both you and the office confirm the same revision."
+        description="Return unused SIMs by quantity (no serials). Serialized devices use a dual-confirm application with the office."
         actions={
-          <Button type="button" onClick={() => setCreateOpen(true)}>
+          <Button
+            type="button"
+            onClick={() => {
+              setDefaultMode("quantity");
+              setDefaultTypeKey(undefined);
+              setCreateOpen(true);
+            }}
+          >
             <Plus className="h-4 w-4" />
             New return
           </Button>
@@ -107,12 +138,14 @@ export default function MyStockReturnsPage() {
         pageSize={PAGE_SIZE}
         onPageChange={setPage}
         emptyTitle="No return applications"
-        emptyDescription="Create a return when you need to send SIMs or routers back to the office."
+        emptyDescription="Return SIMs by count, or create a serialized return for routers and phones."
       />
 
       <CreateReturnDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
+        defaultMode={defaultMode}
+        defaultTypeKey={defaultTypeKey}
         onCreated={(id) => {
           state.reload();
           router.push(`/my-stock/returns/${id}`);

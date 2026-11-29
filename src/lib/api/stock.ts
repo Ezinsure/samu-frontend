@@ -276,6 +276,13 @@ export const RETURN_REASON_OPTIONS: FilterOption[] = [
   { value: "other", label: "Other" },
 ];
 
+export function returnReasonLabel(code?: string | null): string {
+  if (!code) return "—";
+  return (
+    RETURN_REASON_OPTIONS.find((option) => option.value === code)?.label ?? code
+  );
+}
+
 export type IntakePreviewRowStatus =
   | "ready"
   | "invalid"
