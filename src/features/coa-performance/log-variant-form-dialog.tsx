@@ -21,6 +21,7 @@ import {
   uploadCoaGpsPhoto,
 } from "@/lib/api/coa-performance";
 import type { CoaMetric, CoaMetricVariant } from "@/lib/api/coa-metrics";
+import { getStockBalances } from "@/lib/api/stock";
 import { useAuth } from "@/lib/auth/auth-context";
 import {
   isValidNid,
@@ -116,6 +117,13 @@ export function LogVariantFormDialog({
   const [locating, setLocating] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [simBalance, setSimBalance] = useState<number | null>(null);
+  const [simBalanceLoading, setSimBalanceLoading] = useState(false);
+
+  const needsSimBalance = useMemo(
+    () => schema.some((field) => isSimSerialField(field.key)),
+    [schema],
+  );
 
   useEffect(() => {
     if (open) {
@@ -128,9 +136,30 @@ export function LogVariantFormDialog({
       setGpsPhotoKey(null);
       setGpsPhotoName(null);
       setFileMetaByField({});
+      setSimBalance(null);
       setUploadingFileKey(null);
     }
   }, [open, defaults]);
+
+  useEffect(() => {
+    if (!open || !needsSimBalance) return;
+    let cancelled = false;
+    setSimBalanceLoading(true);
+    void getStockBalances({ typeKey: "sim_4g", mine: true })
+      .then((rows) => {
+        if (cancelled) return;
+        setSimBalance(rows[0]?.quantity ?? 0);
+      })
+      .catch(() => {
+        if (!cancelled) setSimBalance(null);
+      })
+      .finally(() => {
+        if (!cancelled) setSimBalanceLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, needsSimBalance]);
 
   function patch(key: string, value: string) {
     setValues((prev) => ({ ...prev, [key]: value }));
@@ -221,6 +250,10 @@ export function LogVariantFormDialog({
         const raw = (values[field.key] ?? "").trim();
         if (field.required && raw.length < 3) {
           toast.error(`Enter ${field.label} (at least 3 characters)`);
+          return;
+        }
+        if (raw && simBalance != null && simBalance < 1) {
+          toast.error("No SIMs left on hand — ask admin to assign more stock");
           return;
         }
         continue;
@@ -357,7 +390,13 @@ export function LogVariantFormDialog({
                       minLength={field.required ? 3 : undefined}
                     />
                     <p className="text-xs text-muted-foreground">
-                      Deducts one SIM from your on-hand quantity balance.
+                      {simBalanceLoading
+                        ? "Checking your SIM stock…"
+                        : simBalance == null
+                          ? "Deducts one SIM from your on-hand quantity balance."
+                          : simBalance < 1
+                            ? "No SIMs left on hand. Ask an admin to assign more before activating."
+                            : `${simBalance.toLocaleString()} SIM${simBalance === 1 ? "" : "s"} left on hand — this activation uses 1.`}
                     </p>
                   </FormField>
                 );
