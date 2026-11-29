@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CoapListTable } from "@/features/coap/coap-list-table";
+import { QuantityStockPanel } from "@/features/inventory/quantity-stock-panel";
 import { buildUnitColumns } from "@/features/inventory/unit-columns";
 import {
   STOCK_UNIT_STATUS_OPTIONS,
@@ -100,8 +101,8 @@ export default function MyStockPage() {
         title="My stock"
         description={
           isAdmin
-            ? "Warehouse and devices you hold personally — not stock already assigned to a TC or COA. Use these serials when handing devices to clients."
-            : "Devices assigned to you. Confirm incoming handoffs so serials stay accurate before sales logging."
+            ? "Warehouse and devices you hold personally — not stock already assigned to a TC or COA."
+            : "Quantity stock (SIMs) and serialized devices assigned to you. Confirm incoming handoffs before using stock."
         }
         actions={
           <Button asChild variant="secondary">
@@ -174,39 +175,10 @@ export default function MyStockPage() {
             ))}
           </div>
 
-          {(overview.quantityBalances?.length ?? 0) > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              {overview.quantityBalances!.map((row) => (
-                <div
-                  key={row.type.id}
-                  className="rounded-[var(--radius-md)] border border-border bg-muted/30 px-3 py-2 text-sm"
-                >
-                  <span className="font-medium">
-                    {row.type.label} on hand
-                  </span>
-                  <span className="ml-2 text-lg font-semibold tabular-nums">
-                    {row.quantity}
-                  </span>
-                </div>
-              ))}
-            </div>
-          ) : null}
-
-          {overview.byType.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              {overview.byType.map((row) => (
-                <div
-                  key={row.type.id}
-                  className="rounded-[var(--radius-md)] border border-border px-3 py-1.5 text-sm"
-                >
-                  <span className="font-medium">{row.type.label}</span>
-                  <span className="ml-2 tabular-nums text-muted-foreground">
-                    {row.total}
-                  </span>
-                </div>
-              ))}
-            </div>
-          ) : null}
+          <QuantityStockPanel
+            rows={overview.quantityBalances ?? []}
+            audience={isAdmin ? "admin" : "holder"}
+          />
         </>
       )}
 
@@ -240,48 +212,58 @@ export default function MyStockPage() {
         </div>
       ) : null}
 
-      <FilterBar
-        searchPlaceholder="Search serial or notes…"
-        searchValue={filters.search}
-        onSearchChange={(search) => setFilters({ search })}
-        filters={
-          <FilterSelect
-            value={filters.status}
-            onChange={(status) => setFilters({ status })}
-            placeholder="Status"
-            allLabel="All statuses"
-            options={STOCK_UNIT_STATUS_OPTIONS.filter((o) =>
-              (
-                isAdmin
-                  ? [
-                      "in_warehouse",
-                      "in_transit",
-                      "with_holder",
-                      "sold",
-                      "returned_by_customer",
-                    ]
-                  : [
-                      "in_transit",
-                      "with_holder",
-                      "sold",
-                      "returned_by_customer",
-                    ]
-              ).includes(o.value),
-            )}
-            widthClass="w-[180px]"
-          />
-        }
-      />
+      <div className="space-y-3">
+        <div>
+          <h2 className="text-sm font-semibold">Serialized devices</h2>
+          <p className="text-xs text-muted-foreground">
+            Routers, smartphones, and any legacy units with serial numbers.
+            Quantity SIMs are listed in the section above — not in this table.
+          </p>
+        </div>
 
-      <CoapListTable
-        state={listState}
-        columns={columns}
-        page={filters.page}
-        pageSize={PAGE_SIZE}
-        onPageChange={setPage}
-        emptyTitle="No devices assigned yet"
-        emptyDescription="When an admin assigns SIMs or routers to you, they will appear here after confirmation."
-      />
+        <FilterBar
+          searchPlaceholder="Search serial or notes…"
+          searchValue={filters.search}
+          onSearchChange={(search) => setFilters({ search })}
+          filters={
+            <FilterSelect
+              value={filters.status}
+              onChange={(status) => setFilters({ status })}
+              placeholder="Status"
+              allLabel="All statuses"
+              options={STOCK_UNIT_STATUS_OPTIONS.filter((o) =>
+                (
+                  isAdmin
+                    ? [
+                        "in_warehouse",
+                        "in_transit",
+                        "with_holder",
+                        "sold",
+                        "returned_by_customer",
+                      ]
+                    : [
+                        "in_transit",
+                        "with_holder",
+                        "sold",
+                        "returned_by_customer",
+                      ]
+                ).includes(o.value),
+              )}
+              widthClass="w-[180px]"
+            />
+          }
+        />
+
+        <CoapListTable
+          state={listState}
+          columns={columns}
+          page={filters.page}
+          pageSize={PAGE_SIZE}
+          onPageChange={setPage}
+          emptyTitle="No serialized devices on hand"
+          emptyDescription="Quantity SIMs appear above. Serialized routers and phones show here after you accept them."
+        />
+      </div>
     </div>
   );
 }
