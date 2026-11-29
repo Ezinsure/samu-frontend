@@ -23,12 +23,17 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { roleLabelFor } from "@/lib/auth/session";
+import { StatusBadge, type StatusTone } from "@/components/shared/status-badge";
 import {
   createStockAssignment,
   getAssignableHolders,
   getStockBalances,
   getStockUnits,
   isQuantityTrackedType,
+  parseSerialList,
+  previewStockAssignment,
+  type AssignmentPreview,
+  type AssignmentPreviewRowStatus,
   type StockAssignableHolder,
   type StockItemType,
   type StockUnit,
@@ -36,6 +41,35 @@ import {
 import type { AppRole } from "@/types";
 
 const PAGE_SIZE = 25;
+
+type AssignMode = "serials" | "quantity" | "paste";
+
+function previewTone(status: AssignmentPreviewRowStatus): StatusTone {
+  if (status === "ready") return "success";
+  if (status === "duplicate_in_paste") return "warning";
+  return "danger";
+}
+
+function previewLabel(status: AssignmentPreviewRowStatus): string {
+  switch (status) {
+    case "ready":
+      return "Ready";
+    case "not_found":
+      return "Not found";
+    case "wrong_type":
+      return "Wrong type";
+    case "not_in_warehouse":
+      return "Not in warehouse";
+    case "held_by_other":
+      return "Held by other";
+    case "pending_assignment":
+      return "Pending assign";
+    case "duplicate_in_paste":
+      return "Duplicate";
+    default:
+      return status;
+  }
+}
 
 interface AssignDialogProps {
   open: boolean;
@@ -67,7 +101,7 @@ export function AssignDialog({
   const [holders, setHolders] = useState<StockAssignableHolder[]>([]);
   const [loadingHolders, setLoadingHolders] = useState(false);
   const [toUserId, setToUserId] = useState("");
-  const [mode, setMode] = useState<"serials" | "quantity">("serials");
+  const [mode, setMode] = useState<AssignMode>("serials");
   const [typeKey, setTypeKey] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [note, setNote] = useState("");
@@ -87,6 +121,12 @@ export function AssignDialog({
   const [warehouseQty, setWarehouseQty] = useState<number | null>(null);
   const [loadingWarehouseQty, setLoadingWarehouseQty] = useState(false);
   const [legacySerialCount, setLegacySerialCount] = useState(0);
+
+  const [pasteText, setPasteText] = useState("");
+  const [pastePreview, setPastePreview] = useState<AssignmentPreview | null>(
+    null,
+  );
+  const [checkingPaste, setCheckingPaste] = useState(false);
 
   const selectedType = typeByKey.get(typeKey);
   const quantityTracked = isQuantityTrackedType(selectedType);
@@ -140,6 +180,8 @@ export function AssignDialog({
     setAvailableTotal(0);
     setWarehouseQty(null);
     setLegacySerialCount(0);
+    setPasteText("");
+    setPastePreview(null);
 
     let cancelled = false;
     setLoadingHolders(true);
@@ -242,7 +284,7 @@ export function AssignDialog({
     };
   }, [open, typeKey, quantityTracked]);
 
-  // Serialized quick quantity: preview the exact serials that would be assigned.
+  // Serialized quick quantity: preview FIFO serials (oldest first) — assign uses typeKey+quantity.
   useEffect(() => {
     if (!open || mode !== "quantity" || !typeKey || quantityTracked) {
       setQtyPreview([]);
@@ -257,6 +299,7 @@ export function AssignDialog({
         pageSize: Math.min(200, qtyNumber),
         status: "in_warehouse",
         typeKey,
+        sort: "oldest",
       })
         .then((result) => {
           if (cancelled) return;
@@ -313,7 +356,44 @@ export function AssignDialog({
     setPicked(new Map());
     setPage(1);
     setQtyPreview([]);
+    setPasteText("");
+    setPastePreview(null);
     setMode(nextQty ? "quantity" : "serials");
+  }
+
+  async function checkPaste() {
+    if (!typeKey) {
+      toast.error("Choose a device type first");
+      return;
+    }
+    const serials = parseSerialList(pasteText);
+    if (serials.length === 0) {
+      toast.error("Paste at least one serial");
+      return;
+    }
+    setCheckingPaste(true);
+    try {
+      const preview = await previewStockAssignment({ typeKey, serials });
+      setPastePreview(preview);
+      if (preview.ready === 0) {
+        toast.error("No serials are ready to assign");
+      }
+    } catch (err) {
+      toast.error("Could not validate serials", {
+        description: err instanceof Error ? err.message : undefined,
+      });
+      setPastePreview(null);
+    } finally {
+      setCheckingPaste(false);
+    }
+  }
+
+  function removePasteSerial(serial: string) {
+    const next = parseSerialList(pasteText).filter(
+      (s) => s.toUpperCase().replace(/\s+/g, "") !== serial,
+    );
+    setPasteText(next.join("\n"));
+    setPastePreview(null);
   }
 
   async function handleAssign() {
@@ -375,17 +455,30 @@ export function AssignDialog({
       }
     }
 
-    setSaving(true);
-    const unitIds =
-      mode === "serials"
-        ? [...picked.keys()]
-        : qtyPreview.map((unit) => unit.id);
+    if (mode === "paste") {
+      if (!pastePreview || pastePreview.readyUnitIds.length === 0) {
+        toast.error("Validate your paste and ensure at least one serial is ready");
+        return;
+      }
+    }
 
-    const result = await createStockAssignment({
-      toUserId,
-      unitIds,
-      note: note.trim() || undefined,
-    });
+    setSaving(true);
+    const result =
+      mode === "quantity"
+        ? await createStockAssignment({
+            toUserId,
+            typeKey,
+            quantity: qtyNumber,
+            note: note.trim() || undefined,
+          })
+        : await createStockAssignment({
+            toUserId,
+            unitIds:
+              mode === "serials"
+                ? [...picked.keys()]
+                : (pastePreview?.readyUnitIds ?? []),
+            note: note.trim() || undefined,
+          });
     setSaving(false);
 
     if (!result.ok) {
@@ -401,6 +494,7 @@ export function AssignDialog({
     onCompleted();
   }
 
+  const pasteReady = pastePreview?.readyUnitIds.length ?? 0;
   const assignDisabled =
     saving ||
     !toUserId ||
@@ -409,7 +503,9 @@ export function AssignDialog({
       ? warehouseQty == null || qtyNumber > warehouseQty || warehouseQty < 1
       : mode === "serials"
         ? picked.size === 0
-        : qtyPreview.length < qtyNumber);
+        : mode === "quantity"
+          ? qtyPreview.length < qtyNumber
+          : pasteReady < 1);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -456,6 +552,14 @@ export function AssignDialog({
                 onClick={() => setMode("quantity")}
               >
                 Quick quantity
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={mode === "paste" ? "default" : "secondary"}
+                onClick={() => setMode("paste")}
+              >
+                Paste serials
               </Button>
             </div>
           ) : null}
@@ -504,6 +608,93 @@ export function AssignDialog({
                   onChange={(e) => setQuantity(e.target.value)}
                 />
               </FormField>
+            </div>
+          ) : mode === "paste" ? (
+            <div className="space-y-3">
+              <FormField label="Serial list" htmlFor="assign-paste" required>
+                <Textarea
+                  id="assign-paste"
+                  value={pasteText}
+                  onChange={(e) => {
+                    setPasteText(e.target.value);
+                    setPastePreview(null);
+                  }}
+                  rows={6}
+                  placeholder="Paste serials — one per line, or comma / semicolon separated"
+                  className="font-mono text-sm"
+                />
+                <p className="text-xs text-muted-foreground">
+                  {parseSerialList(pasteText).length} serial
+                  {parseSerialList(pasteText).length === 1 ? "" : "s"} detected
+                </p>
+              </FormField>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={checkingPaste || !typeKey}
+                onClick={() => void checkPaste()}
+              >
+                {checkingPaste ? "Checking…" : "Validate serials"}
+              </Button>
+              {pastePreview ? (
+                <div className="space-y-2 rounded-[var(--radius-md)] border border-border p-3">
+                  <p className="text-sm">
+                    <span className="font-medium tabular-nums text-success">
+                      {pastePreview.ready} ready
+                    </span>
+                    {pastePreview.blocked > 0 ? (
+                      <span className="text-muted-foreground">
+                        {" "}
+                        · {pastePreview.blocked} blocked
+                      </span>
+                    ) : null}
+                  </p>
+                  <div className="max-h-56 overflow-y-auto rounded-md border border-border/70">
+                    <table className="w-full text-left text-sm">
+                      <thead className="sticky top-0 bg-surface text-xs uppercase tracking-wide text-muted-foreground">
+                        <tr>
+                          <th className="px-3 py-2 font-medium">Serial</th>
+                          <th className="px-3 py-2 font-medium">Status</th>
+                          <th className="px-3 py-2 font-medium">Detail</th>
+                          <th className="w-16 px-3 py-2 font-medium" />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pastePreview.rows.map((row, index) => (
+                          <tr
+                            key={`${row.serial}-${index}`}
+                            className="border-t border-border/60"
+                          >
+                            <td className="px-3 py-1.5 font-mono">
+                              {row.serial}
+                            </td>
+                            <td className="px-3 py-1.5">
+                              <StatusBadge
+                                label={previewLabel(row.status)}
+                                tone={previewTone(row.status)}
+                                showIcon={false}
+                              />
+                            </td>
+                            <td className="px-3 py-1.5 text-xs text-muted-foreground">
+                              {row.detail ?? "—"}
+                            </td>
+                            <td className="px-3 py-1.5 text-right">
+                              <button
+                                type="button"
+                                className="text-xs text-muted-foreground hover:text-foreground"
+                                onClick={() => removePasteSerial(row.serial)}
+                              >
+                                Remove
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ) : null}
             </div>
           ) : mode === "serials" ? (
             <div className="space-y-3 rounded-[var(--radius-md)] border border-border p-3">
@@ -713,7 +904,9 @@ export function AssignDialog({
               ? "Assigning…"
               : quantityTracked || mode === "quantity"
                 ? `Assign ${qtyNumber}`
-                : `Assign ${picked.size || ""}`.trim()}
+                : mode === "paste"
+                  ? `Assign ${pasteReady || ""}`.trim()
+                  : `Assign ${picked.size || ""}`.trim()}
           </Button>
         </DialogFooter>
       </DialogContent>
