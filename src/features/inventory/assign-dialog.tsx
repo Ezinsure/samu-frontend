@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { FormField } from "@/components/shared/form-field";
+import { SearchableSelect } from "@/components/shared/searchable-select";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -91,6 +92,23 @@ export function AssignDialog({
   const quantityTracked = isQuantityTrackedType(selectedType);
   const totalPages = Math.max(1, Math.ceil(availableTotal / PAGE_SIZE));
   const qtyNumber = Math.max(1, Math.min(100000, Number(quantity) || 1));
+
+  const holderOptions = useMemo(
+    () =>
+      holders.map((holder) => {
+        const role = roleLabelFor(holder.role as AppRole);
+        const place = [holder.workingDistrict, holder.workingProvince]
+          .filter(Boolean)
+          .join(", ");
+        return {
+          value: holder.id,
+          label: holder.name,
+          description: [role, place].filter(Boolean).join(" · "),
+          keywords: holder.email,
+        };
+      }),
+    [holders],
+  );
 
   // Reset form + load holders once when the dialog opens (not on every types refresh).
   useEffect(() => {
@@ -407,29 +425,18 @@ export function AssignDialog({
 
         <div className="space-y-4">
           <FormField label="Assignee" htmlFor="assign-holder" required>
-            <Select
+            <SearchableSelect
+              id="assign-holder"
               value={toUserId}
-              onValueChange={setToUserId}
+              onChange={setToUserId}
+              options={holderOptions}
               disabled={loadingHolders}
-            >
-              <SelectTrigger id="assign-holder">
-                <SelectValue
-                  placeholder={
-                    loadingHolders ? "Loading…" : "Select TC or COA"
-                  }
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {holders.map((holder) => (
-                  <SelectItem key={holder.id} value={holder.id}>
-                    {holder.name} · {roleLabelFor(holder.role as AppRole)}
-                    {holder.workingDistrict
-                      ? ` · ${holder.workingDistrict}`
-                      : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              placeholder={
+                loadingHolders ? "Loading holders…" : "Select TC or COA"
+              }
+              searchPlaceholder="Type name, email, or district…"
+              emptyLabel="No TC or COA matches that search"
+            />
           </FormField>
 
           {!quantityTracked ? (
