@@ -32,6 +32,7 @@ import {
   isQuantityTrackedType,
   type AvailableStockUnit,
   type ReturnReasonCode,
+  type StockBalanceSummaryRow,
   type StockItemType,
 } from "@/lib/api/stock";
 
@@ -59,6 +60,9 @@ export function CreateReturnDialog({
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [types, setTypes] = useState<StockItemType[]>([]);
+  const [qtyBalances, setQtyBalances] = useState<StockBalanceSummaryRow[]>(
+    [],
+  );
   const [selected, setSelected] = useState<Map<string, AvailableStockUnit>>(
     new Map(),
   );
@@ -79,10 +83,28 @@ export function CreateReturnDialog({
   const [saving, setSaving] = useState(false);
 
   const isAdmin = user?.role === "ADMIN";
-  const quantityTypes = useMemo(
-    () => types.filter((t) => isQuantityTrackedType(t)),
-    [types],
-  );
+  const quantityTypes = useMemo(() => {
+    const fromCatalog = types.filter((t) => isQuantityTrackedType(t));
+    if (fromCatalog.length > 0) return fromCatalog;
+    // Balances still expose SIM pools if the types catalog is stale/empty.
+    const seen = new Set<string>();
+    const fromBalances: StockItemType[] = [];
+    for (const row of qtyBalances) {
+      if (!isQuantityTrackedType(row.type) || seen.has(row.type.key)) continue;
+      seen.add(row.type.key);
+      fromBalances.push({
+        id: row.type.id,
+        key: row.type.key,
+        label: row.type.label,
+        enabled: true,
+        sortOrder: 0,
+        trackingMode: row.type.trackingMode ?? "quantity",
+        unitCount: 0,
+        updatedAt: "",
+      });
+    }
+    return fromBalances;
+  }, [types, qtyBalances]);
   const canUseQuantityMode = !isAdmin && quantityTypes.length > 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const qtyNumber = Math.max(1, Number(quantity) || 1);
@@ -135,20 +157,29 @@ export function CreateReturnDialog({
     setPage(1);
     setReturnMode("serials");
     setQtyTypeKey("");
+    setQtyBalances([]);
 
     let cancelled = false;
     void Promise.all([
-      getStockTypes(),
+      getStockTypes().catch(() => [] as StockItemType[]),
       user?.role !== "ADMIN"
         ? getStockBalances({ mine: true }).catch(() => [])
-        : Promise.resolve([]),
+        : Promise.resolve([] as StockBalanceSummaryRow[]),
     ])
       .then(([rows, balances]) => {
         if (cancelled) return;
         const enabled = rows.filter((t) => t.enabled);
         setTypes(enabled);
-        const qtyTypes = enabled.filter((t) => isQuantityTrackedType(t));
-        if (user?.role === "ADMIN" || qtyTypes.length === 0) {
+        setQtyBalances(balances);
+
+        const qtyTypes = [
+          ...enabled.filter((t) => isQuantityTrackedType(t)),
+          ...balances
+            .filter((b) => isQuantityTrackedType(b.type))
+            .map((b) => b.type),
+        ];
+        const qtyKeys = [...new Set(qtyTypes.map((t) => t.key))];
+        if (user?.role === "ADMIN" || qtyKeys.length === 0) {
           setReturnMode("serials");
           return;
         }
@@ -160,22 +191,25 @@ export function CreateReturnDialog({
           balances.map((row) => [row.type.key, row.quantity] as const),
         );
         const preferredFromProp =
-          defaultTypeKey && qtyTypes.some((t) => t.key === defaultTypeKey)
+          defaultTypeKey && qtyKeys.includes(defaultTypeKey)
             ? defaultTypeKey
             : null;
-        const withStock = qtyTypes
-          .map((t) => ({
-            key: t.key,
-            qty: balanceByKey.get(t.key) ?? 0,
+        const withStock = qtyKeys
+          .map((key) => ({
+            key,
+            qty: balanceByKey.get(key) ?? 0,
           }))
           .sort((a, b) => b.qty - a.qty);
         const bestWithStock = withStock.find((row) => row.qty > 0)?.key;
         setQtyTypeKey(
-          preferredFromProp ?? bestWithStock ?? qtyTypes[0]?.key ?? "",
+          preferredFromProp ?? bestWithStock ?? qtyKeys[0] ?? "",
         );
       })
       .catch(() => {
-        if (!cancelled) setTypes([]);
+        if (!cancelled) {
+          setTypes([]);
+          setQtyBalances([]);
+        }
       });
 
     return () => {
@@ -349,7 +383,7 @@ export function CreateReturnDialog({
                 variant={returnMode === "quantity" ? "default" : "secondary"}
                 onClick={() => setReturnMode("quantity")}
               >
-                SIM quantity
+                Return SIMs by quantity
               </Button>
               <Button
                 type="button"
@@ -357,9 +391,14 @@ export function CreateReturnDialog({
                 variant={returnMode === "serials" ? "default" : "secondary"}
                 onClick={() => setReturnMode("serials")}
               >
-                Serial devices
+                Return by serial
               </Button>
             </div>
+          ) : isAdmin ? (
+            <p className="rounded-[var(--radius-md)] border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+              SIM quantity returns are available on the TC/COA account that holds
+              the SIMs. Admins only return serialized devices from this dialog.
+            </p>
           ) : null}
 
           <FormField label="Reason" required>
@@ -458,8 +497,9 @@ export function CreateReturnDialog({
             <FormField label="Devices" required>
               <div className="space-y-3 rounded-[var(--radius-md)] border border-border p-3">
                 <p className="text-xs text-muted-foreground">
-                  Routers, smartphones, and other serialized stock. Quantity
-                  SIMs use the SIM quantity tab.
+                  {canUseQuantityMode
+                    ? "Routers, smartphones, and other serialized stock. Use “Return SIMs by quantity” above for unused SIM cards."
+                    : "Routers, smartphones, and other serialized stock."}
                 </p>
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                   <Input
