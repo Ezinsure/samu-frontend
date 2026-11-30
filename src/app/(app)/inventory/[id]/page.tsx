@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AssignDialog } from "@/features/inventory/assign-dialog";
+import { EditUnitDialog } from "@/features/inventory/edit-unit-dialog";
 import { UnitHistoryPanels } from "@/features/inventory/unit-history";
 import { toast } from "sonner";
 import {
@@ -34,6 +35,7 @@ export default function InventoryUnitPage() {
   const [unit, setUnit] = useState<StockUnitDetail | null>(null);
   const [types, setTypes] = useState<StockItemType[]>([]);
   const [assignOpen, setAssignOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [confirmingFaulty, setConfirmingFaulty] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -154,6 +156,14 @@ export default function InventoryUnitPage() {
                 <CardTitle className="text-base">Actions</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3 text-sm text-muted-foreground">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="w-full"
+                  onClick={() => setEditOpen(true)}
+                >
+                  Edit device details
+                </Button>
                 {unit.status === "in_warehouse" ? (
                   <>
                     <p>
@@ -276,6 +286,17 @@ export default function InventoryUnitPage() {
             }
             defaultTypeKey={unit.type.key}
             onCompleted={() => void load()}
+          />
+
+          <EditUnitDialog
+            open={editOpen}
+            onOpenChange={setEditOpen}
+            unit={unit}
+            type={types.find((t) => t.key === unit.type.key) ?? null}
+            onSaved={(next) => {
+              setUnit(next);
+              void load();
+            }}
           />
 
           <UnitHistoryPanels unit={unit} role="admin" />
