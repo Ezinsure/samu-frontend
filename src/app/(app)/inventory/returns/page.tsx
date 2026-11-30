@@ -69,9 +69,7 @@ export default function InventoryReturnsPage() {
       id: "confirm",
       header: "Confirmations",
       cell: (row) =>
-        isQuantityTransfer(row)
-          ? "Qty · immediate"
-          : `H:${row.holderConfirmed ? "✓" : "·"} O:${row.officeConfirmed ? "✓" : "·"}`,
+        `H:${row.holderConfirmed ? "✓" : "·"} O:${row.officeConfirmed ? "✓" : "·"}`,
     },
     {
       id: "actions",
@@ -100,7 +98,7 @@ export default function InventoryReturnsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Returns"
-        description="Review TC/COA returns. SIM quantity returns credit warehouse immediately; serialized returns move after dual confirmation. Faulty serialized returns enter the faulty queue."
+        description="Review TC/COA returns. Confirm receipt so warehouse stock updates for SIM quantity and serialized devices. Faulty serialized returns enter the faulty queue."
       />
       <InventorySubnav />
 
