@@ -57,9 +57,9 @@ export function isQuantityTrackedType(
   type?: Pick<StockItemType, "trackingMode" | "key"> | null,
 ): boolean {
   if (!type) return false;
-  if (type.trackingMode) return type.trackingMode === "quantity";
-  // Fallback before clients refresh types after deploy.
-  return type.key === "sim_4g";
+  // Catalog SIMs are quantity-tracked even if an older DB row still says serialized.
+  if (type.key === "sim_4g") return true;
+  return type.trackingMode === "quantity";
 }
 
 export interface StockHolder {
