@@ -605,6 +605,38 @@ export function getStockUnit(id: string): Promise<StockUnitDetail> {
   return apiRequest<StockUnitDetail>(`/stock/units/${encodeURIComponent(id)}`);
 }
 
+export type StockUnitEditReason =
+  | "intake_typo"
+  | "data_correction"
+  | "relabel"
+  | "serial_replacement";
+
+export const STOCK_UNIT_EDIT_REASON_OPTIONS: FilterOption[] = [
+  { value: "intake_typo", label: "Intake typo" },
+  { value: "data_correction", label: "Data correction" },
+  { value: "relabel", label: "Relabel / attribute fix" },
+  { value: "serial_replacement", label: "Serial replacement" },
+];
+
+export function updateStockUnit(
+  id: string,
+  input: {
+    serial?: string;
+    attributes?: Record<string, string> | null;
+    condition?: string | null;
+    notes?: string | null;
+    reasonCode: StockUnitEditReason;
+    note: string;
+  },
+): Promise<MutationResult<StockUnitDetail>> {
+  return runMutation(() =>
+    apiRequest<StockUnitDetail>(
+      `/stock/units/${encodeURIComponent(id)}`,
+      { method: "PATCH", body: input },
+    ),
+  );
+}
+
 export type StockIntakeLineInput = {
   typeKey: string;
   serials?: string[];
