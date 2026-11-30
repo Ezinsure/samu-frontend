@@ -314,12 +314,12 @@ export function CreateReturnDialog({
       return;
     }
     toast.success(
-      `Returned ${qtyNumber} SIM${qtyNumber === 1 ? "" : "s"} to warehouse`,
+      `Submitted ${qtyNumber} SIM${qtyNumber === 1 ? "" : "s"} for return`,
       {
         description:
           remainingAfter != null
-            ? `${remainingAfter.toLocaleString()} remaining on hand`
-            : undefined,
+            ? `${remainingAfter.toLocaleString()} remaining on hand · waiting for office confirmation`
+            : "Waiting for office confirmation",
       },
     );
     onOpenChange(false);
@@ -369,7 +369,7 @@ export function CreateReturnDialog({
           <DialogTitle>Return devices to office</DialogTitle>
           <DialogDescription>
             {returnMode === "quantity"
-              ? "Return unused SIMs by count — no serial numbers needed. Stock leaves your balance immediately."
+              ? "Return unused SIMs by count — no serial numbers needed. They leave your on-hand balance on submit; warehouse stock updates after the office confirms receipt."
               : "Return serialized devices by serial. Stock moves after you and the office both confirm."}
           </DialogDescription>
         </DialogHeader>
@@ -458,6 +458,8 @@ export function CreateReturnDialog({
                 <p className="mt-2 text-xs text-muted-foreground">
                   SIMs are tracked as a count. Enter how many unused cards to
                   send back — serials are only needed when you sell or activate.
+                  The office must confirm receipt before warehouse stock
+                  increases.
                 </p>
               </div>
 
@@ -478,11 +480,11 @@ export function CreateReturnDialog({
 
               {!loadingQty && qtyOnHand != null && qtyOnHand > 0 ? (
                 <p className="text-xs text-muted-foreground">
-                  After this return you will have{" "}
+                  After submit you will have{" "}
                   <span className="font-medium tabular-nums text-foreground">
                     {remainingAfter?.toLocaleString() ?? "—"}
                   </span>{" "}
-                  on hand.
+                  on hand (pending office confirm).
                 </p>
               ) : null}
 
@@ -667,8 +669,8 @@ export function CreateReturnDialog({
               onClick={() => void handleQuantityReturn()}
             >
               {saving
-                ? "Returning…"
-                : `Return ${qtyNumber} SIM${qtyNumber === 1 ? "" : "s"}`}
+                ? "Submitting…"
+                : `Submit ${qtyNumber} SIM${qtyNumber === 1 ? "" : "s"}`}
             </Button>
           ) : (
             <>

@@ -53,8 +53,7 @@ export function ReturnApplicationView({
   const isHolder = transfer.fromUser?.id === user.userId;
   const quantityReturn = isQuantityTransfer(transfer);
   const open =
-    !quantityReturn &&
-    (transfer.status === "draft" || transfer.status === "pending");
+    transfer.status === "draft" || transfer.status === "pending";
 
   const [reasonCode, setReasonCode] = useState<ReturnReasonCode>(
     (transfer.reasonCode as ReturnReasonCode) || "no_sales",
@@ -83,22 +82,6 @@ export function ReturnApplicationView({
   }, [transfer]);
 
   const stepper = useMemo(() => {
-    if (quantityReturn) {
-      return [
-        {
-          key: "submitted",
-          label: "Returned by count",
-          done: transfer.status !== "draft" && transfer.status !== "cancelled",
-          active: transfer.status === "draft",
-        },
-        {
-          key: "done",
-          label: "Warehouse credited",
-          done: transfer.status === "accepted",
-          active: transfer.status === "accepted",
-        },
-      ];
-    }
     return [
       {
         key: "draft",
@@ -108,7 +91,7 @@ export function ReturnApplicationView({
       },
       {
         key: "pending",
-        label: "Dual confirm",
+        label: quantityReturn ? "Office confirm" : "Dual confirm",
         done:
           transfer.status === "accepted" ||
           transfer.status === "partially_accepted" ||
@@ -117,7 +100,7 @@ export function ReturnApplicationView({
       },
       {
         key: "done",
-        label: "Stock moved",
+        label: quantityReturn ? "Warehouse credited" : "Stock moved",
         done:
           transfer.status === "accepted" ||
           transfer.status === "partially_accepted",
@@ -171,7 +154,9 @@ export function ReturnApplicationView({
     toast.success(
       result.data.status === "accepted" ||
         result.data.status === "partially_accepted"
-        ? "Return completed — stock moved to warehouse"
+        ? isQuantityTransfer(result.data)
+          ? "Return completed — warehouse credited"
+          : "Return completed — stock moved to warehouse"
         : "Your confirmation was recorded",
     );
     onChanged(result.data);
@@ -230,7 +215,7 @@ export function ReturnApplicationView({
           </Button>
         </div>
 
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2 sm:grid-cols-3">
           {stepper.map((step) => (
             <div
               key={step.key}
@@ -252,6 +237,47 @@ export function ReturnApplicationView({
 
         <Card>
           <CardHeader>
+            <CardTitle className="text-base">Confirmation status</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-3 text-sm">
+            <StatusBadge
+              label={
+                transfer.holderConfirmed
+                  ? "Holder confirmed"
+                  : "Holder not confirmed"
+              }
+              tone={transfer.holderConfirmed ? "success" : "warning"}
+              showIcon={false}
+            />
+            <StatusBadge
+              label={
+                transfer.officeConfirmed
+                  ? "Office confirmed"
+                  : "Office not confirmed"
+              }
+              tone={transfer.officeConfirmed ? "success" : "warning"}
+              showIcon={false}
+            />
+            <p className="w-full text-muted-foreground">
+              From {transfer.fromUser?.name ?? "holder"} · Office desk{" "}
+              {transfer.toUser.name}
+            </p>
+            {transfer.status === "pending" ? (
+              <p className="w-full text-xs text-muted-foreground">
+                Quantity already left the holder&apos;s on-hand balance. Warehouse
+                stock increases only after the office confirms receipt.
+              </p>
+            ) : null}
+            {transfer.status === "accepted" ? (
+              <p className="w-full text-xs text-muted-foreground">
+                Office confirmed — quantity credited to warehouse.
+              </p>
+            ) : null}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
             <CardTitle className="text-base">Returned quantity</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
@@ -265,34 +291,45 @@ export function ReturnApplicationView({
             {transfer.note ? (
               <p className="text-muted-foreground">{transfer.note}</p>
             ) : null}
-            <p className="text-muted-foreground">
-              From {transfer.fromUser?.name ?? "holder"}
-              {transfer.status === "accepted"
-                ? " · credited to warehouse immediately (no office confirm step)."
-                : null}
-            </p>
-            {transfer.status === "draft" ? (
-              <p className="text-xs text-destructive">
-                This is an incomplete quantity draft. Cancel it and create a new
-                SIM quantity return to move stock.
-              </p>
-            ) : null}
           </CardContent>
         </Card>
 
-        {transfer.status === "draft" && (isHolder || isAdmin) ? (
+        {open ? (
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Actions</CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="flex flex-wrap gap-2">
+              {transfer.status === "draft" && (isHolder || isAdmin) ? (
+                <Button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSubmit()}
+                >
+                  Submit for confirmation
+                </Button>
+              ) : null}
+              {transfer.status === "pending" && isAdmin ? (
+                <Button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleConfirm()}
+                >
+                  Confirm as office
+                </Button>
+              ) : null}
+              {transfer.status === "pending" && isHolder && !isAdmin ? (
+                <p className="w-full text-sm text-muted-foreground">
+                  Waiting for the office to confirm they received these SIMs.
+                </p>
+              ) : null}
               <Button
                 type="button"
                 variant="destructive"
                 disabled={saving}
                 onClick={() => void handleCancel()}
               >
-                Cancel draft
+                Cancel return
               </Button>
             </CardContent>
           </Card>
@@ -302,36 +339,58 @@ export function ReturnApplicationView({
           <CardHeader>
             <CardTitle className="text-base">Activity</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2">
-            {transfer.events.map((event) => (
-              <div
-                key={event.id}
-                className="rounded-[var(--radius-md)] border border-border/70 px-3 py-2 text-sm"
+          <CardContent className="space-y-4">
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Textarea
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                placeholder="Add a comment…"
+                rows={2}
+                className="sm:flex-1"
+                disabled={!open || saving}
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={saving || !open}
+                onClick={() => void handleComment()}
               >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">{event.type}</span>
-                  <span className="text-muted-foreground">
-                    {event.actor.name}
-                  </span>
-                  <span className="ml-auto text-xs text-muted-foreground">
-                    {new Date(event.createdAt).toLocaleString()}
-                  </span>
+                Comment
+              </Button>
+            </div>
+            <div className="space-y-2">
+              {transfer.events.map((event) => (
+                <div
+                  key={event.id}
+                  className="rounded-[var(--radius-md)] border border-border/70 px-3 py-2 text-sm"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{event.type}</span>
+                    <span className="text-muted-foreground">
+                      {event.actor.name}
+                    </span>
+                    <span className="ml-auto text-xs text-muted-foreground">
+                      {new Date(event.createdAt).toLocaleString()}
+                    </span>
+                  </div>
+                  {event.note ? (
+                    <p className="mt-1 text-muted-foreground">{event.note}</p>
+                  ) : null}
                 </div>
-                {event.note ? (
-                  <p className="mt-1 text-muted-foreground">{event.note}</p>
-                ) : null}
-              </div>
-            ))}
+              ))}
+            </div>
           </CardContent>
         </Card>
 
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() => router.push(backHref)}
-        >
-          Done
-        </Button>
+        {!open ? (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => router.push(backHref)}
+          >
+            Done
+          </Button>
+        ) : null}
       </div>
     );
   }

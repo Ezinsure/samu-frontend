@@ -115,7 +115,7 @@ export default function MyStockReturnsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Return to office"
-        description="Return unused SIMs by quantity (no serials). Serialized devices use a dual-confirm application with the office."
+        description="Return unused SIMs by quantity or serialized devices by serial. Stock moves to warehouse only after the office confirms receipt."
         actions={
           <Button
             type="button"
