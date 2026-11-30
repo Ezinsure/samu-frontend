@@ -101,7 +101,7 @@ export default function IncomingTransferPage() {
       return;
     }
     toast.success("Assignment accepted");
-    router.push("/my-stock");
+    router.push("/my-stock/incoming");
   }
 
   async function handleDeclineAll() {
@@ -116,7 +116,7 @@ export default function IncomingTransferPage() {
       return;
     }
     toast.success("Assignment declined — devices returned to warehouse");
-    router.push("/my-stock");
+    router.push("/my-stock/incoming");
   }
 
   async function handleRespond() {
@@ -136,7 +136,7 @@ export default function IncomingTransferPage() {
       return;
     }
     toast.success("Response recorded");
-    router.push("/my-stock");
+    router.push("/my-stock/incoming");
   }
 
   return (
@@ -150,9 +150,9 @@ export default function IncomingTransferPage() {
         }
         actions={
           <Button asChild variant="secondary">
-            <Link href="/my-stock">
+            <Link href="/my-stock/incoming">
               <ArrowLeft className="h-4 w-4" />
-              Back to my stock
+              All incoming batches
             </Link>
           </Button>
         }

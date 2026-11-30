@@ -19,12 +19,10 @@ import {
   STOCK_UNIT_STATUS_OPTIONS,
   canUseMyStock,
   getMyStockOverview,
-  getStockTransfers,
   getStockUnits,
   stockStatusLabel,
   stockStatusTone,
   type StockOverview,
-  type StockTransfer,
   type StockUnitStatus,
 } from "@/lib/api/stock";
 import { useAuth } from "@/lib/auth/auth-context";
@@ -36,7 +34,6 @@ const PAGE_SIZE = 20;
 export default function MyStockPage() {
   const { user } = useAuth();
   const [overview, setOverview] = useState<StockOverview | null>(null);
-  const [incoming, setIncoming] = useState<StockTransfer[]>([]);
   const [metaError, setMetaError] = useState<string | null>(null);
   const [metaLoading, setMetaLoading] = useState(true);
 
@@ -54,18 +51,7 @@ export default function MyStockPage() {
     setMetaLoading(true);
     setMetaError(null);
     try {
-      const [overviewData, pending] = await Promise.all([
-        getMyStockOverview(),
-        getStockTransfers({
-          page: 1,
-          pageSize: 10,
-          kind: "assignment",
-          status: "pending",
-          mine: true,
-        }),
-      ]);
-      setOverview(overviewData);
-      setIncoming(pending.data);
+      setOverview(await getMyStockOverview());
     } catch (err) {
       setMetaError(
         err instanceof Error ? err.message : "Could not load my stock",
@@ -125,7 +111,7 @@ export default function MyStockPage() {
         </div>
       ) : (
         <>
-          {(overview.pendingIncoming ?? incoming.length) > 0 ? (
+          {(overview.pendingIncoming ?? 0) > 0 ? (
             <Card className="border-amber-300/70 bg-amber-50/40 dark:border-warning/30 dark:bg-warning-bg/40">
               <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
                 <div className="space-y-1">
@@ -134,23 +120,14 @@ export default function MyStockPage() {
                     Incoming devices need confirmation
                   </p>
                   <p className="text-sm text-muted-foreground">
-                    {overview.pendingIncoming ?? incoming.length} assignment
-                    {(overview.pendingIncoming ?? incoming.length) === 1
-                      ? ""
-                      : "s"}{" "}
-                    waiting for you to accept or flag missing/wrong items.
+                    {overview.pendingIncoming} assignment
+                    {overview.pendingIncoming === 1 ? "" : "s"} waiting for you
+                    to accept or flag missing/wrong items. Open the list to
+                    review every batch.
                   </p>
                 </div>
                 <Button asChild>
-                  <Link
-                    href={
-                      incoming[0]
-                        ? `/my-stock/incoming/${incoming[0].id}`
-                        : "/my-stock"
-                    }
-                  >
-                    Review incoming
-                  </Link>
+                  <Link href="/my-stock/incoming">Review incoming</Link>
                 </Button>
               </CardContent>
             </Card>
@@ -185,36 +162,6 @@ export default function MyStockPage() {
           />
         </>
       )}
-
-      {incoming.length > 1 ? (
-        <div className="space-y-2">
-          <p className="text-sm font-medium">Pending assignments</p>
-          <div className="space-y-2">
-            {incoming.map((transfer) => (
-              <Card key={transfer.id}>
-                <CardContent className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-                  <div className="text-sm">
-                    <p className="font-medium">
-                      {transfer.isQuantity
-                        ? `${transfer.itemCount}× ${transfer.type?.label ?? "SIMs"}`
-                        : `${transfer.itemCount} device${transfer.itemCount === 1 ? "" : "s"}`}{" "}
-                      from {transfer.createdBy.name}
-                    </p>
-                    <p className="text-muted-foreground">
-                      {new Date(transfer.createdAt).toLocaleString()}
-                    </p>
-                  </div>
-                  <Button asChild variant="secondary" size="sm">
-                    <Link href={`/my-stock/incoming/${transfer.id}`}>
-                      Open
-                    </Link>
-                  </Button>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </div>
-      ) : null}
 
       <div className="space-y-3">
         <div>
