@@ -1,67 +1,308 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { PermissionDenied } from "@/components/shared/permission-denied";
-import { StatusBadge } from "@/components/shared/status-badge";
+import { StatusBadge, type StatusTone } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  audienceFilterLabel,
   canManageBroadcasts,
   createBroadcast,
+  getBroadcastMeta,
+  listBroadcastDeliveries,
+  listBroadcastUsers,
   listBroadcasts,
   previewBroadcast,
+  resolveBroadcastAudience,
+  type AudienceFilter,
+  type AudiencePresetKey,
+  type AudienceResolveResult,
   type BroadcastCampaign,
+  type BroadcastDelivery,
+  type BroadcastMeta,
   type BroadcastPreview,
+  type BroadcastSelectableUser,
 } from "@/lib/api/broadcasts";
 import { useAuth } from "@/lib/auth/auth-context";
+import { cn } from "@/lib/utils";
+
+const HISTORY_PAGE_SIZE = 15;
+const DELIVERY_PAGE_SIZE = 20;
+
+const selectClass =
+  "h-10 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary-600";
 
 function currentMonth(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
+function campaignStatusTone(status: BroadcastCampaign["status"]): StatusTone {
+  switch (status) {
+    case "completed":
+      return "success";
+    case "failed":
+    case "cancelled":
+      return "danger";
+    case "processing":
+    case "queued":
+      return "info";
+    default:
+      return "neutral";
+  }
+}
+
+function deliveryStatusTone(status: string): StatusTone {
+  switch (status) {
+    case "sent":
+      return "success";
+    case "failed":
+      return "danger";
+    case "skipped":
+      return "warning";
+    case "sending":
+    case "pending":
+      return "info";
+    default:
+      return "neutral";
+  }
+}
+
+function insertAtCursor(
+  value: string,
+  start: number,
+  end: number,
+  insert: string,
+) {
+  return {
+    next: `${value.slice(0, start)}${insert}${value.slice(end)}`,
+    caret: start + insert.length,
+  };
+}
+
 export default function BroadcastsPage() {
   const { user } = useAuth();
   const canManage = canManageBroadcasts(user);
+
+  const [tab, setTab] = useState("compose");
+  const [meta, setMeta] = useState<BroadcastMeta | null>(null);
+  const [directory, setDirectory] = useState<BroadcastSelectableUser[]>([]);
+
   const [month, setMonth] = useState(currentMonth);
   const [subject, setSubject] = useState("");
-  const [campaigns, setCampaigns] = useState<BroadcastCampaign[]>([]);
+  const [bodyTemplate, setBodyTemplate] = useState("");
+  const [preset, setPreset] = useState<AudiencePresetKey>("active_coas");
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [userSearch, setUserSearch] = useState("");
+
+  const [audience, setAudience] = useState<AudienceResolveResult | null>(null);
+  const [audienceLoading, setAudienceLoading] = useState(false);
   const [preview, setPreview] = useState<BroadcastPreview | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [previewUserId, setPreviewUserId] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const [campaigns, setCampaigns] = useState<BroadcastCampaign[]>([]);
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailCampaign, setDetailCampaign] =
+    useState<BroadcastCampaign | null>(null);
+  const [deliveries, setDeliveries] = useState<BroadcastDelivery[]>([]);
+  const [deliveryTotal, setDeliveryTotal] = useState(0);
+  const [deliveryPage, setDeliveryPage] = useState(1);
+  const [deliveryLoading, setDeliveryLoading] = useState(false);
+  const [selectedDelivery, setSelectedDelivery] =
+    useState<BroadcastDelivery | null>(null);
+
+  const activePreset = useMemo(
+    () => meta?.audiencePresets.find((p) => p.key === preset),
+    [meta, preset],
+  );
+
+  const audienceFilter: AudienceFilter = useMemo(
+    () => ({
+      preset,
+      ...(preset === "selected_users"
+        ? { userIds: selectedUserIds }
+        : {}),
+    }),
+    [preset, selectedUserIds],
+  );
+
+  const filteredDirectory = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    if (!q) return directory;
+    return directory.filter(
+      (u) =>
+        u.name.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        u.roleLabel.toLowerCase().includes(q) ||
+        (u.workingDistrict ?? "").toLowerCase().includes(q),
+    );
+  }, [directory, userSearch]);
+
+  const bootstrap = useCallback(async () => {
     try {
-      const page = await listBroadcasts({ page: 1, pageSize: 20 });
+      const [metaData, users] = await Promise.all([
+        getBroadcastMeta(),
+        listBroadcastUsers(),
+      ]);
+      setMeta(metaData);
+      setDirectory(users);
+      setSubject((prev) => prev || metaData.defaultSubject);
+      setBodyTemplate((prev) => prev || metaData.defaultBody);
+    } catch (err) {
+      toast.error("Could not load broadcast tools", {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    }
+  }, []);
+
+  const loadHistory = useCallback(async () => {
+    setHistoryLoading(true);
+    try {
+      const page = await listBroadcasts({
+        page: historyPage,
+        pageSize: HISTORY_PAGE_SIZE,
+      });
       setCampaigns(page.data);
+      setHistoryTotal(page.total);
     } catch (err) {
       toast.error("Could not load campaigns", {
         description: err instanceof Error ? err.message : undefined,
       });
     } finally {
-      setLoading(false);
+      setHistoryLoading(false);
     }
-  }, []);
+  }, [historyPage]);
+
+  const loadDeliveries = useCallback(
+    async (campaignId: string, page: number) => {
+      setDeliveryLoading(true);
+      try {
+        const result = await listBroadcastDeliveries(campaignId, {
+          page,
+          pageSize: DELIVERY_PAGE_SIZE,
+        });
+        setDeliveries(result.data);
+        setDeliveryTotal(result.total);
+      } catch (err) {
+        toast.error("Could not load deliveries", {
+          description: err instanceof Error ? err.message : undefined,
+        });
+      } finally {
+        setDeliveryLoading(false);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
-    if (canManage) void load();
-  }, [canManage, load]);
+    if (canManage) void bootstrap();
+  }, [canManage, bootstrap]);
+
+  useEffect(() => {
+    if (canManage && tab === "history") void loadHistory();
+  }, [canManage, tab, loadHistory]);
+
+  useEffect(() => {
+    if (!canManage) return;
+    if (preset === "selected_users" && selectedUserIds.length === 0) {
+      setAudience({ count: 0, sample: [] });
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setAudienceLoading(true);
+      void resolveBroadcastAudience({ month, audienceFilter })
+        .then((data) => {
+          if (!cancelled) setAudience(data);
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            setAudience(null);
+            toast.error("Could not resolve audience", {
+              description: err instanceof Error ? err.message : undefined,
+            });
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setAudienceLoading(false);
+        });
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [canManage, month, audienceFilter, preset, selectedUserIds.length]);
 
   if (user && !canManage) return <PermissionDenied />;
 
+  function insertPlaceholder(key: string, target: "subject" | "body") {
+    const token = `{${key}}`;
+    if (target === "subject") {
+      setSubject((prev) => `${prev}${prev.endsWith(" ") || !prev ? "" : " "}${token}`);
+      return;
+    }
+    const el = document.getElementById(
+      "broadcast-body",
+    ) as HTMLTextAreaElement | null;
+    if (!el) {
+      setBodyTemplate((prev) => `${prev}${token}`);
+      return;
+    }
+    const start = el.selectionStart ?? bodyTemplate.length;
+    const end = el.selectionEnd ?? bodyTemplate.length;
+    const { next, caret } = insertAtCursor(bodyTemplate, start, end, token);
+    setBodyTemplate(next);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(caret, caret);
+    });
+  }
+
+  function toggleUser(id: string) {
+    setSelectedUserIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  }
+
   async function onPreview() {
+    if (subject.trim().length < 3 || bodyTemplate.trim().length < 10) {
+      toast.error("Add a subject and email body before previewing");
+      return;
+    }
     setBusy(true);
     try {
       const data = await previewBroadcast({
         month,
-        subject: subject.trim() || undefined,
+        subject: subject.trim(),
+        bodyTemplate: bodyTemplate.trim(),
+        audienceFilter,
+        previewUserId,
       });
       setPreview(data);
+      setPreviewUserId(data.recipient.id);
     } catch (err) {
       toast.error("Preview failed", {
         description: err instanceof Error ? err.message : undefined,
@@ -72,14 +313,29 @@ export default function BroadcastsPage() {
   }
 
   async function onSend() {
+    const count = audience?.count ?? 0;
+    if (count === 0) {
+      toast.error("No recipients match this audience");
+      return;
+    }
+    if (subject.trim().length < 3 || bodyTemplate.trim().length < 10) {
+      toast.error("Subject and body are required");
+      return;
+    }
+    const audienceName =
+      activePreset?.label ?? audienceFilterLabel(audienceFilter);
     const confirmed = window.confirm(
-      `Queue personalized performance emails for all active COAs for ${month}? Messages are sent through the outbox in batches.`,
+      `Queue personalized emails to ${count} recipient${count === 1 ? "" : "s"} (${audienceName}) for ${month}?\n\nMessages are sent through the outbox in batches.`,
     );
     if (!confirmed) return;
+
     setBusy(true);
     const result = await createBroadcast({
       month,
-      subject: subject.trim() || undefined,
+      subject: subject.trim(),
+      bodyTemplate: bodyTemplate.trim(),
+      audienceFilter,
+      previewUserId,
       sendNow: true,
     });
     setBusy(false);
@@ -88,134 +344,627 @@ export default function BroadcastsPage() {
       return;
     }
     toast.success(
-      `Campaign queued for ${result.data.totalRecipients} COA${result.data.totalRecipients === 1 ? "" : "s"}`,
+      `Campaign queued for ${result.data.totalRecipients} recipient${result.data.totalRecipients === 1 ? "" : "s"}`,
     );
     setPreview(null);
-    void load();
+    setTab("history");
+    setHistoryPage(1);
+    void loadHistory();
   }
+
+  async function openCampaignDetail(campaign: BroadcastCampaign) {
+    setDetailCampaign(campaign);
+    setSelectedDelivery(null);
+    setDeliveryPage(1);
+    setDetailOpen(true);
+    await loadDeliveries(campaign.id, 1);
+  }
+
+  async function changeDeliveryPage(page: number) {
+    if (!detailCampaign) return;
+    setDeliveryPage(page);
+    await loadDeliveries(detailCampaign.id, page);
+  }
+
+  const historyColumns: DataTableColumn<BroadcastCampaign>[] = [
+    {
+      id: "subject",
+      header: "Campaign",
+      cell: (row) => (
+        <div className="max-w-md space-y-0.5">
+          <p className="font-medium leading-snug">{row.subject}</p>
+          <p className="text-xs text-muted-foreground">
+            {audienceFilterLabel(row.audienceFilter, meta?.audiencePresets)} ·{" "}
+            {row.month}
+          </p>
+        </div>
+      ),
+    },
+    {
+      id: "recipients",
+      header: "Recipients",
+      cell: (row) => (
+        <span className="tabular-nums">{row.totalRecipients}</span>
+      ),
+    },
+    {
+      id: "progress",
+      header: "Delivery",
+      cell: (row) => (
+        <span className="text-xs text-muted-foreground">
+          sent {row.sentCount} · failed {row.failedCount} · skipped{" "}
+          {row.skippedCount}
+        </span>
+      ),
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: (row) => (
+        <StatusBadge
+          label={row.status}
+          tone={campaignStatusTone(row.status)}
+        />
+      ),
+    },
+    {
+      id: "created",
+      header: "Created",
+      cell: (row) => (
+        <div className="space-y-0.5 text-xs text-muted-foreground">
+          <p>{new Date(row.createdAt).toLocaleString()}</p>
+          <p>{row.createdBy.name}</p>
+        </div>
+      ),
+    },
+    {
+      id: "actions",
+      header: "",
+      align: "right",
+      cell: (row) => (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => void openCampaignDetail(row)}
+        >
+          View
+        </Button>
+      ),
+    },
+  ];
+
+  const deliveryColumns: DataTableColumn<BroadcastDelivery>[] = [
+    {
+      id: "recipient",
+      header: "Recipient",
+      cell: (row) => (
+        <div>
+          <p className="font-medium">{row.toUser.name}</p>
+          <p className="text-xs text-muted-foreground">{row.toEmail}</p>
+        </div>
+      ),
+    },
+    {
+      id: "subject",
+      header: "Subject",
+      cell: (row) => (
+        <span className="line-clamp-2 max-w-xs text-sm">{row.subject}</span>
+      ),
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: (row) => (
+        <StatusBadge
+          label={row.status}
+          tone={deliveryStatusTone(row.status)}
+        />
+      ),
+    },
+    {
+      id: "sent",
+      header: "Sent",
+      cell: (row) =>
+        row.sentAt ? (
+          <span className="text-xs text-muted-foreground">
+            {new Date(row.sentAt).toLocaleString()}
+          </span>
+        ) : (
+          <span className="text-xs text-muted-foreground">—</span>
+        ),
+    },
+    {
+      id: "actions",
+      header: "",
+      align: "right",
+      cell: (row) => (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => setSelectedDelivery(row)}
+        >
+          Content
+        </Button>
+      ),
+    },
+  ];
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Broadcasts"
-        description="Send personalized monthly COA performance emails through a queued outbox (no request-time fan-out)."
+        description="Draft personalized emails with placeholders, choose a scalable audience, preview exactly what recipients will see, then review delivery history."
       />
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">
-            COA collective performance email
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap gap-3">
-            <div className="space-y-1.5">
-              <label className="text-sm text-foreground-secondary" htmlFor="month">
-                Month
-              </label>
-              <Input
-                id="month"
-                type="month"
-                className="w-44"
-                value={month}
-                onChange={(e) => setMonth(e.target.value)}
-              />
-            </div>
-            <div className="min-w-[16rem] flex-1 space-y-1.5">
-              <label className="text-sm text-foreground-secondary" htmlFor="subject">
-                Subject (optional)
-              </label>
-              <Input
-                id="subject"
-                value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-                placeholder={`Your SAMU performance for ${month}`}
-              />
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={busy}
-              onClick={() => void onPreview()}
-            >
-              Preview one COA
-            </Button>
-            <Button type="button" disabled={busy} onClick={() => void onSend()}>
-              {busy ? "Working…" : "Send to all active COAs"}
-            </Button>
-          </div>
+      <Tabs value={tab} onValueChange={setTab} className="space-y-5">
+        <TabsList>
+          <TabsTrigger value="compose">Compose</TabsTrigger>
+          <TabsTrigger value="history">Recent broadcasts</TabsTrigger>
+        </TabsList>
 
-          {preview ? (
-            <div className="space-y-3 rounded-md border border-border p-4">
-              <div>
-                <p className="text-sm font-medium">
-                  Preview · {preview.coa.name} ({preview.coa.email})
-                </p>
-                <p className="text-xs text-muted-foreground">{preview.subject}</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {preview.snapshot.overallPercent}% overall ·{" "}
-                  {preview.snapshot.metricsMet}/{preview.snapshot.metricsTotal}{" "}
-                  targets met
-                </p>
-              </div>
-              <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-muted/40 p-3 text-xs">
-                {preview.text}
-              </pre>
+        <TabsContent value="compose" className="space-y-5">
+          {!meta ? (
+            <div className="space-y-3">
+              <Skeleton className="h-40 w-full" />
+              <Skeleton className="h-64 w-full" />
             </div>
-          ) : null}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Recent campaigns</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          {loading ? (
-            <>
-              <Skeleton className="h-16 w-full" />
-              <Skeleton className="h-16 w-full" />
-            </>
-          ) : campaigns.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No campaigns yet.</p>
           ) : (
-            campaigns.map((campaign) => (
-              <div
-                key={campaign.id}
-                className="flex flex-wrap items-start justify-between gap-2 rounded-md border border-border px-3 py-2 text-sm"
-              >
-                <div>
-                  <p className="font-medium">{campaign.subject}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {campaign.month} · {campaign.totalRecipients} recipients ·
-                    sent {campaign.sentCount} · failed {campaign.failedCount} ·
-                    skipped {campaign.skippedCount}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {new Date(campaign.createdAt).toLocaleString()} ·{" "}
-                    {campaign.createdBy.name}
-                  </p>
-                </div>
-                <StatusBadge
-                  label={campaign.status}
-                  tone={
-                    campaign.status === "completed"
-                      ? "success"
-                      : campaign.status === "failed"
-                        ? "danger"
-                        : campaign.status === "processing" ||
-                            campaign.status === "queued"
-                          ? "info"
-                          : "neutral"
-                  }
-                />
+            <div className="grid gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(20rem,0.9fr)]">
+              <div className="space-y-5">
+                <section className="space-y-4 rounded-[var(--radius-lg)] border border-border bg-surface p-5 shadow-[var(--samu-shadow-card)]">
+                  <div>
+                    <h2 className="text-base font-semibold">Audience</h2>
+                    <p className="text-sm text-muted-foreground">
+                      Choose who should receive this broadcast. New presets can
+                      be added without changing the compose flow.
+                    </p>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="broadcast-month">Reference month</Label>
+                      <Input
+                        id="broadcast-month"
+                        type="month"
+                        value={month}
+                        onChange={(e) => setMonth(e.target.value)}
+                      />
+                      {activePreset?.needsMonth ? (
+                        <p className="text-xs text-muted-foreground">
+                          Used to evaluate performance-based audiences.
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="broadcast-preset">Audience preset</Label>
+                      <select
+                        id="broadcast-preset"
+                        className={selectClass}
+                        value={preset}
+                        onChange={(e) => {
+                          setPreset(e.target.value as AudiencePresetKey);
+                          setPreview(null);
+                        }}
+                      >
+                        {meta.audiencePresets.map((p) => (
+                          <option key={p.key} value={p.key}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
+                      <p className="text-xs text-muted-foreground">
+                        {activePreset?.description}
+                      </p>
+                    </div>
+                  </div>
+
+                  {preset === "selected_users" ? (
+                    <div className="space-y-3 rounded-md border border-border bg-muted/20 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Label htmlFor="user-search">Select recipients</Label>
+                        <span className="text-xs text-muted-foreground">
+                          {selectedUserIds.length} selected
+                        </span>
+                      </div>
+                      <Input
+                        id="user-search"
+                        value={userSearch}
+                        onChange={(e) => setUserSearch(e.target.value)}
+                        placeholder="Search by name, email, role, or district"
+                      />
+                      <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
+                        {filteredDirectory.map((u) => {
+                          const checked = selectedUserIds.includes(u.id);
+                          return (
+                            <label
+                              key={u.id}
+                              className={cn(
+                                "flex cursor-pointer items-start gap-3 rounded-md px-2 py-2 text-sm hover:bg-muted/50",
+                                checked && "bg-muted/40",
+                              )}
+                            >
+                              <Checkbox
+                                checked={checked}
+                                onCheckedChange={() => toggleUser(u.id)}
+                                className="mt-0.5"
+                              />
+                              <span className="min-w-0 flex-1">
+                                <span className="block font-medium">
+                                  {u.name}
+                                </span>
+                                <span className="block text-xs text-muted-foreground">
+                                  {u.email} · {u.roleLabel}
+                                  {u.workingDistrict
+                                    ? ` · ${u.workingDistrict}`
+                                    : ""}
+                                </span>
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <div className="rounded-md border border-dashed border-border px-3 py-2.5 text-sm">
+                    {audienceLoading ? (
+                      <p className="text-muted-foreground">
+                        Resolving audience…
+                      </p>
+                    ) : audience ? (
+                      <div className="space-y-2">
+                        <p>
+                          <span className="font-semibold tabular-nums">
+                            {audience.count}
+                          </span>{" "}
+                          recipient{audience.count === 1 ? "" : "s"} matched
+                        </p>
+                        {audience.sample.length > 0 ? (
+                          <p className="text-xs text-muted-foreground">
+                            Sample:{" "}
+                            {audience.sample
+                              .map((s) => s.name)
+                              .join(", ")}
+                            {audience.count > audience.sample.length
+                              ? "…"
+                              : ""}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <p className="text-muted-foreground">
+                        Audience preview will appear here.
+                      </p>
+                    )}
+                  </div>
+                </section>
+
+                <section className="space-y-4 rounded-[var(--radius-lg)] border border-border bg-surface p-5 shadow-[var(--samu-shadow-card)]">
+                  <div>
+                    <h2 className="text-base font-semibold">Email draft</h2>
+                    <p className="text-sm text-muted-foreground">
+                      Write the message exactly as you want it sent. Blank lines
+                      become paragraphs. Insert placeholders where personal
+                      data should appear.
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="broadcast-subject">Subject</Label>
+                    <Input
+                      id="broadcast-subject"
+                      value={subject}
+                      onChange={(e) => setSubject(e.target.value)}
+                      placeholder="Hello {user_name} — your update for {month}"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Label htmlFor="broadcast-body">Body</Label>
+                      <span className="text-xs text-muted-foreground">
+                        Use blank lines for paragraphs
+                      </span>
+                    </div>
+                    <Textarea
+                      id="broadcast-body"
+                      value={bodyTemplate}
+                      onChange={(e) => setBodyTemplate(e.target.value)}
+                      className="min-h-[280px] font-mono text-sm leading-relaxed"
+                      placeholder="Hello {user_name},&#10;&#10;Your message…"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      Placeholders
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {meta.placeholders.map((ph) => (
+                        <button
+                          key={ph.key}
+                          type="button"
+                          title={`${ph.label} · e.g. ${ph.example}`}
+                          className="rounded-md border border-border bg-background px-2 py-1 font-mono text-xs text-foreground transition hover:border-primary-600 hover:text-primary-700"
+                          onClick={() => insertPlaceholder(ph.key, "body")}
+                        >
+                          {`{${ph.key}}`}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Tip: click a token to insert it at the cursor. Subject
+                      also supports the same tokens.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => void onPreview()}
+                    >
+                      Preview email
+                    </Button>
+                    <Button
+                      type="button"
+                      disabled={busy || (audience?.count ?? 0) === 0}
+                      onClick={() => void onSend()}
+                    >
+                      {busy
+                        ? "Working…"
+                        : `Send to ${audience?.count ?? 0} recipient${(audience?.count ?? 0) === 1 ? "" : "s"}`}
+                    </Button>
+                  </div>
+                </section>
               </div>
-            ))
+
+              <aside className="space-y-4 xl:sticky xl:top-4 xl:self-start">
+                <section className="space-y-3 rounded-[var(--radius-lg)] border border-border bg-surface p-5 shadow-[var(--samu-shadow-card)]">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h2 className="text-base font-semibold">Live preview</h2>
+                      <p className="text-sm text-muted-foreground">
+                        Rendered for one matched recipient.
+                      </p>
+                    </div>
+                  </div>
+
+                  {audience && audience.sample.length > 0 ? (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="preview-user">Preview as</Label>
+                      <select
+                        id="preview-user"
+                        className={selectClass}
+                        value={previewUserId ?? audience.sample[0]?.id ?? ""}
+                        onChange={(e) => {
+                          setPreviewUserId(e.target.value);
+                          setPreview(null);
+                        }}
+                      >
+                        {(preview &&
+                        !audience.sample.some(
+                          (s) => s.id === preview.recipient.id,
+                        )
+                          ? [preview.recipient, ...audience.sample]
+                          : audience.sample
+                        ).map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} · {s.email}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+
+                  {preview ? (
+                    <div className="space-y-3">
+                      <div className="rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
+                        <p className="font-medium">{preview.recipient.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {preview.recipient.email}
+                          {preview.recipient.workingDistrict
+                            ? ` · ${preview.recipient.workingDistrict}`
+                            : ""}
+                        </p>
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          Audience size: {preview.audienceCount}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                          Subject
+                        </p>
+                        <p className="mt-1 text-sm font-medium">
+                          {preview.subject}
+                        </p>
+                      </div>
+                      <div className="overflow-hidden rounded-md border border-border">
+                        <div className="border-b border-border bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground">
+                          Recipient view
+                        </div>
+                        <iframe
+                          title="Email preview"
+                          className="h-[420px] w-full bg-white"
+                          sandbox=""
+                          srcDoc={preview.html}
+                        />
+                      </div>
+                      <details className="rounded-md border border-border px-3 py-2 text-sm">
+                        <summary className="cursor-pointer font-medium">
+                          Plain text
+                        </summary>
+                        <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-xs text-muted-foreground">
+                          {preview.text}
+                        </pre>
+                      </details>
+                    </div>
+                  ) : (
+                    <div className="rounded-md border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
+                      Draft your message, then click Preview email to see the
+                      personalized result.
+                    </div>
+                  )}
+                </section>
+              </aside>
+            </div>
           )}
-        </CardContent>
-      </Card>
+        </TabsContent>
+
+        <TabsContent value="history" className="space-y-4">
+          {historyLoading ? (
+            <div className="space-y-3">
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-64 w-full" />
+            </div>
+          ) : (
+            <DataTable
+              columns={historyColumns}
+              data={campaigns}
+              getRowId={(row) => row.id}
+              emptyTitle="No broadcasts yet"
+              emptyDescription="Compose a campaign and send it — history and delivery detail will appear here."
+              page={historyPage}
+              pageSize={HISTORY_PAGE_SIZE}
+              total={historyTotal}
+              onPageChange={setHistoryPage}
+            />
+          )}
+        </TabsContent>
+      </Tabs>
+
+      <Dialog
+        open={detailOpen}
+        onOpenChange={(open) => {
+          setDetailOpen(open);
+          if (!open) {
+            setDetailCampaign(null);
+            setSelectedDelivery(null);
+            setDeliveries([]);
+          }
+        }}
+      >
+        <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
+          {detailCampaign ? (
+            <>
+              <DialogHeader>
+                <DialogTitle className="pr-8 leading-snug">
+                  {detailCampaign.subject}
+                </DialogTitle>
+                <DialogDescription asChild>
+                  <div className="space-y-2 text-sm text-muted-foreground">
+                    <p>
+                      {audienceFilterLabel(
+                        detailCampaign.audienceFilter,
+                        meta?.audiencePresets,
+                      )}{" "}
+                      · {detailCampaign.month} ·{" "}
+                      {detailCampaign.totalRecipients} recipients
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge
+                        label={detailCampaign.status}
+                        tone={campaignStatusTone(detailCampaign.status)}
+                      />
+                      <span>
+                        sent {detailCampaign.sentCount} · failed{" "}
+                        {detailCampaign.failedCount} · skipped{" "}
+                        {detailCampaign.skippedCount}
+                      </span>
+                    </div>
+                    <p>
+                      Created {new Date(detailCampaign.createdAt).toLocaleString()}{" "}
+                      by {detailCampaign.createdBy.name}
+                    </p>
+                  </div>
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="space-y-3">
+                <details className="rounded-md border border-border px-3 py-2 text-sm">
+                  <summary className="cursor-pointer font-medium">
+                    Template used
+                  </summary>
+                  <div className="mt-3 space-y-2">
+                    <p>
+                      <span className="text-xs uppercase tracking-wide text-muted-foreground">
+                        Subject template
+                      </span>
+                      <br />
+                      <span className="font-mono text-xs">
+                        {detailCampaign.subject}
+                      </span>
+                    </p>
+                    <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md bg-muted/40 p-3 font-mono text-xs">
+                      {detailCampaign.bodyTemplate}
+                    </pre>
+                  </div>
+                </details>
+
+                {deliveryLoading ? (
+                  <Skeleton className="h-48 w-full" />
+                ) : (
+                  <DataTable
+                    columns={deliveryColumns}
+                    data={deliveries}
+                    getRowId={(row) => row.id}
+                    emptyTitle="No deliveries"
+                    emptyDescription="This campaign has no recipient rows yet."
+                    page={deliveryPage}
+                    pageSize={DELIVERY_PAGE_SIZE}
+                    total={deliveryTotal}
+                    onPageChange={(page) => void changeDeliveryPage(page)}
+                  />
+                )}
+              </div>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(selectedDelivery)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedDelivery(null);
+        }}
+      >
+        <DialogContent className="max-w-lg">
+          {selectedDelivery ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>Delivery content</DialogTitle>
+                <DialogDescription>
+                  {selectedDelivery.toUser.name} · {selectedDelivery.toEmail}
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-3 text-sm">
+                <div>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                    Subject
+                  </p>
+                  <p className="font-medium">{selectedDelivery.subject}</p>
+                </div>
+                <div>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                    Body sent
+                  </p>
+                  <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-muted/30 p-3 text-xs">
+                    {selectedDelivery.body ?? "Body not stored for this row."}
+                  </pre>
+                </div>
+                {selectedDelivery.errorMessage ? (
+                  <p className="text-xs text-destructive">
+                    {selectedDelivery.errorMessage}
+                  </p>
+                ) : null}
+              </div>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
