@@ -75,7 +75,7 @@ function formatMonthLabel(value: string): string {
 }
 
 function defaultMonthForTemplate(template: BroadcastEmailTemplate): string {
-  return template.category === "performance" ? previousMonth() : currentMonth();
+  return template.category === "general" ? currentMonth() : previousMonth();
 }
 
 function campaignStatusTone(status: BroadcastCampaign["status"]): StatusTone {
@@ -131,6 +131,10 @@ export default function BroadcastsPage() {
 
   const [month, setMonth] = useState(previousMonth);
   const [templateKey, setTemplateKey] = useState("monthly_coa_performance");
+  const [templateCategory, setTemplateCategory] = useState<
+    "all" | BroadcastEmailTemplate["category"]
+  >("all");
+  const [templateSearch, setTemplateSearch] = useState("");
   const [subject, setSubject] = useState("");
   const [bodyTemplate, setBodyTemplate] = useState("");
   const [preset, setPreset] = useState<AudiencePresetKey>("active_coas");
@@ -170,6 +174,30 @@ export default function BroadcastsPage() {
     () => meta?.templates.find((t) => t.key === templateKey),
     [meta, templateKey],
   );
+
+  const filteredTemplates = useMemo(() => {
+    if (!meta) return [];
+    const q = templateSearch.trim().toLowerCase();
+    return meta.templates.filter((t) => {
+      if (templateCategory !== "all" && t.category !== templateCategory) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        t.label.toLowerCase().includes(q) ||
+        t.description.toLowerCase().includes(q) ||
+        t.category.toLowerCase().includes(q)
+      );
+    });
+  }, [meta, templateCategory, templateSearch]);
+
+  const templateCategoryCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: meta?.templates.length ?? 0 };
+    for (const t of meta?.templates ?? []) {
+      counts[t.category] = (counts[t.category] ?? 0) + 1;
+    }
+    return counts;
+  }, [meta]);
 
   function applyTemplate(template: BroadcastEmailTemplate) {
     setTemplateKey(template.key);
@@ -585,42 +613,105 @@ export default function BroadcastsPage() {
                   <div>
                     <h2 className="text-base font-semibold">Email template</h2>
                     <p className="text-sm text-muted-foreground">
-                      Pick a starter template. Subject and body are filled for
-                      you — edit freely after selecting. More templates can be
-                      added later without changing this screen.
+                      Search and filter the catalog, then select a starter.
+                      Subject and body are filled for you — edit freely after
+                      selecting.
                     </p>
                   </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {meta.templates.map((template) => {
-                      const selected = template.key === templateKey;
-                      return (
-                        <button
-                          key={template.key}
-                          type="button"
-                          onClick={() => requestTemplate(template)}
-                          className={cn(
-                            "rounded-[var(--radius-md)] border px-4 py-3 text-left transition",
-                            selected
-                              ? "border-primary-600 bg-primary-600/5 shadow-[var(--samu-shadow-card)]"
-                              : "border-border bg-background hover:border-primary-600/50",
-                          )}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="font-medium leading-snug">
-                              {template.label}
-                            </p>
-                            {selected ? (
-                              <span className="shrink-0 text-xs font-medium text-primary-700">
-                                Selected
+
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                    <Input
+                      value={templateSearch}
+                      onChange={(e) => setTemplateSearch(e.target.value)}
+                      placeholder="Search templates…"
+                      className="sm:max-w-xs"
+                      aria-label="Search templates"
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          ["all", "All"],
+                          ["performance", "Performance"],
+                          ["warning", "Warnings"],
+                          ["general", "General"],
+                        ] as const
+                      ).map(([key, label]) => {
+                        const count = templateCategoryCounts[key] ?? 0;
+                        if (key !== "all" && count === 0) return null;
+                        const active = templateCategory === key;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setTemplateCategory(key)}
+                            className={cn(
+                              "rounded-md border px-2.5 py-1 text-xs font-medium transition",
+                              active
+                                ? "border-primary-600 bg-primary-600/10 text-primary-700"
+                                : "border-border bg-background text-muted-foreground hover:border-primary-600/40",
+                            )}
+                          >
+                            {label}
+                            <span className="ml-1 tabular-nums opacity-70">
+                              {count}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                    {filteredTemplates.length === 0 ? (
+                      <p className="rounded-md border border-dashed border-border px-3 py-6 text-center text-sm text-muted-foreground">
+                        No templates match this search.
+                      </p>
+                    ) : (
+                      filteredTemplates.map((template) => {
+                        const selected = template.key === templateKey;
+                        return (
+                          <button
+                            key={template.key}
+                            type="button"
+                            onClick={() => requestTemplate(template)}
+                            className={cn(
+                              "flex w-full items-start gap-3 rounded-[var(--radius-md)] border px-3 py-3 text-left transition",
+                              selected
+                                ? "border-primary-600 bg-primary-600/5 shadow-[var(--samu-shadow-card)]"
+                                : "border-border bg-background hover:border-primary-600/50",
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "mt-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                                template.category === "warning"
+                                  ? "bg-warning/15 text-warning"
+                                  : template.category === "performance"
+                                    ? "bg-primary-600/10 text-primary-700"
+                                    : "bg-muted text-muted-foreground",
+                              )}
+                            >
+                              {template.category}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="flex items-start justify-between gap-2">
+                                <span className="font-medium leading-snug">
+                                  {template.label}
+                                </span>
+                                {selected ? (
+                                  <span className="shrink-0 text-xs font-medium text-primary-700">
+                                    Selected
+                                  </span>
+                                ) : null}
                               </span>
-                            ) : null}
-                          </div>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            {template.description}
-                          </p>
-                        </button>
-                      );
-                    })}
+                              <span className="mt-1 block text-xs text-muted-foreground">
+                                {template.description}
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      })
+                    )}
                   </div>
                 </section>
 
