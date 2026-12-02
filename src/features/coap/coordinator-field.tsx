@@ -15,17 +15,18 @@ export interface CoordinatorChoice {
 }
 
 /**
- * Tracks which coordinator a new COAP record belongs to.
- * Defaults to the first coordinator once the list has loaded.
+ * Tracks which coordinator a COAP record belongs to.
+ * Prefers an explicit pick, then `initialId` (edit), then the first coordinator.
  */
 export function useCoordinatorChoice(
   coordinators: Array<{ id: string; name: string }> | undefined,
+  initialId?: string,
 ): CoordinatorChoice {
   const { user } = useAuth();
   const [picked, setPicked] = useState("");
   const required =
     user?.role === "ADMIN" || user?.role === "OPERATIONS_MANAGER";
-  const selected = picked || coordinators?.[0]?.id || "";
+  const selected = picked || initialId || coordinators?.[0]?.id || "";
 
   return {
     required,
