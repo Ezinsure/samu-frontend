@@ -38,6 +38,9 @@ export default function LeadDetailPage() {
                 {canWrite ? (
                   <>
                     <Button asChild variant="secondary">
+                      <Link href={`/leads/${lead.id}/edit`}>Edit lead</Link>
+                    </Button>
+                    <Button asChild variant="secondary">
                       <Link href={`/activities/new?service=${lead.serviceLine}`}>
                         Log activity
                       </Link>
