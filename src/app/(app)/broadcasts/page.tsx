@@ -12,6 +12,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -116,6 +117,7 @@ export default function BroadcastsPage() {
   const [preview, setPreview] = useState<BroadcastPreview | null>(null);
   const [previewUserId, setPreviewUserId] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
+  const [sendConfirmOpen, setSendConfirmOpen] = useState(false);
 
   const [campaigns, setCampaigns] = useState<BroadcastCampaign[]>([]);
   const [historyTotal, setHistoryTotal] = useState(0);
@@ -312,7 +314,7 @@ export default function BroadcastsPage() {
     }
   }
 
-  async function onSend() {
+  function onSend() {
     const count = audience?.count ?? 0;
     if (count === 0) {
       toast.error("No recipients match this audience");
@@ -322,13 +324,10 @@ export default function BroadcastsPage() {
       toast.error("Subject and body are required");
       return;
     }
-    const audienceName =
-      activePreset?.label ?? audienceFilterLabel(audienceFilter);
-    const confirmed = window.confirm(
-      `Queue personalized emails to ${count} recipient${count === 1 ? "" : "s"} (${audienceName}) for ${month}?\n\nMessages are sent through the outbox in batches.`,
-    );
-    if (!confirmed) return;
+    setSendConfirmOpen(true);
+  }
 
+  async function confirmSend() {
     setBusy(true);
     const result = await createBroadcast({
       month,
@@ -343,6 +342,7 @@ export default function BroadcastsPage() {
       toast.error("Could not create campaign", { description: result.error });
       return;
     }
+    setSendConfirmOpen(false);
     toast.success(
       `Campaign queued for ${result.data.totalRecipients} recipient${result.data.totalRecipients === 1 ? "" : "s"}`,
     );
@@ -712,11 +712,9 @@ export default function BroadcastsPage() {
                     <Button
                       type="button"
                       disabled={busy || (audience?.count ?? 0) === 0}
-                      onClick={() => void onSend()}
+                      onClick={() => onSend()}
                     >
-                      {busy
-                        ? "Working…"
-                        : `Send to ${audience?.count ?? 0} recipient${(audience?.count ?? 0) === 1 ? "" : "s"}`}
+                      {`Send to ${audience?.count ?? 0} recipient${(audience?.count ?? 0) === 1 ? "" : "s"}`}
                     </Button>
                   </div>
                 </section>
@@ -922,6 +920,55 @@ export default function BroadcastsPage() {
               </div>
             </>
           ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={sendConfirmOpen}
+        onOpenChange={(open) => {
+          if (!busy) setSendConfirmOpen(open);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Send this broadcast?</DialogTitle>
+            <DialogDescription>
+              Queue personalized emails to{" "}
+              <span className="font-medium text-foreground">
+                {audience?.count ?? 0} recipient
+                {(audience?.count ?? 0) === 1 ? "" : "s"}
+              </span>{" "}
+              (
+              {activePreset?.label ??
+                audienceFilterLabel(audienceFilter, meta?.audiencePresets)}
+              ) for{" "}
+              <span className="font-medium text-foreground">{month}</span>.
+              Messages are delivered through the outbox in batches.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">
+              Subject
+            </p>
+            <p className="mt-1 font-medium leading-snug">{subject.trim()}</p>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busy}
+              onClick={() => setSendConfirmOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={() => void confirmSend()}
+            >
+              {busy ? "Queuing…" : "Queue & send"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
