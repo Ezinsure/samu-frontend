@@ -42,7 +42,7 @@ export interface BroadcastEmailTemplate {
   key: string;
   label: string;
   description: string;
-  category: "performance" | "general";
+  category: "performance" | "warning" | "general";
   suggestedAudience: AudiencePresetKey;
   subject: string;
   body: string;
