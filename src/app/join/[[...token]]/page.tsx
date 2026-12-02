@@ -24,10 +24,10 @@ import {
 import { apiRequest } from "@/lib/http/client";
 import {
   isValidNid,
-  isValidRwandaMobile,
   normalizeNidDigits,
   normalizeRwandaMobile,
   nidInputProps,
+  rwandaMobileError,
   rwandaPhoneInputProps,
 } from "@/lib/validation/fields";
 
@@ -51,6 +51,10 @@ export default function JoinNetworkPage() {
   });
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
+  const [phoneErrors, setPhoneErrors] = useState<{
+    telefone?: string | null;
+    emergencyPhone?: string | null;
+  }>({});
 
   const [form, setForm] = useState({
     amazina: "",
@@ -86,12 +90,15 @@ export default function JoinNetworkPage() {
       toast.error("Nimero y'irangamuntu igomba kuba imibare 16");
       return;
     }
-    if (!isValidRwandaMobile(form.telefone)) {
-      toast.error("Telefone igomba gutangira na 07");
+    const telefoneErr = rwandaMobileError(form.telefone);
+    const emergencyErr = rwandaMobileError(form.emergencyPhone);
+    setPhoneErrors({ telefone: telefoneErr, emergencyPhone: emergencyErr });
+    if (telefoneErr) {
+      toast.error(telefoneErr);
       return;
     }
-    if (!isValidRwandaMobile(form.emergencyPhone)) {
-      toast.error("Telefone y'ubutabazi igomba gutangira na 07");
+    if (emergencyErr) {
+      toast.error(emergencyErr);
       return;
     }
     setSubmitting(true);
@@ -230,11 +237,30 @@ export default function JoinNetworkPage() {
                     <option value="Gore">Gore</option>
                   </select>
                 </FormField>
-                <FormField label="Nomero ya telefone" required>
+                <FormField
+                  label="Nomero ya telefone"
+                  required
+                  error={phoneErrors.telefone}
+                  hint="Andika imibare 10 itangira na 07"
+                >
                   <Input
                     required
                     value={form.telefone}
-                    onChange={(e) => patch({ telefone: e.target.value })}
+                    onChange={(e) => {
+                      patch({ telefone: e.target.value });
+                      setPhoneErrors((prev) => ({
+                        ...prev,
+                        telefone: null,
+                      }));
+                    }}
+                    onBlur={(e) =>
+                      setPhoneErrors((prev) => ({
+                        ...prev,
+                        telefone: e.target.value.trim()
+                          ? rwandaMobileError(e.target.value)
+                          : null,
+                      }))
+                    }
                     {...rwandaPhoneInputProps()}
                   />
                 </FormField>
@@ -325,12 +351,26 @@ export default function JoinNetworkPage() {
                 <FormField
                   label="Nomero ya telefone y'umuntu twabaza amakuru yawe"
                   required
+                  error={phoneErrors.emergencyPhone}
+                  hint="Andika imibare 10 itangira na 07"
                 >
                   <Input
                     required
                     value={form.emergencyPhone}
-                    onChange={(e) =>
-                      patch({ emergencyPhone: e.target.value })
+                    onChange={(e) => {
+                      patch({ emergencyPhone: e.target.value });
+                      setPhoneErrors((prev) => ({
+                        ...prev,
+                        emergencyPhone: null,
+                      }));
+                    }}
+                    onBlur={(e) =>
+                      setPhoneErrors((prev) => ({
+                        ...prev,
+                        emergencyPhone: e.target.value.trim()
+                          ? rwandaMobileError(e.target.value)
+                          : null,
+                      }))
                     }
                     {...rwandaPhoneInputProps()}
                   />

@@ -273,7 +273,7 @@ export function LogVariantFormDialog({
       }
       if (!raw) continue;
       if (field.type === "phone" && !isValidRwandaMobile(raw)) {
-        toast.error(`${field.label} must start with 07`);
+        toast.error(`${field.label}: enter 10 digits starting with 07`);
         return;
       }
       if (field.type === "nid" && !isValidNid(raw, { exact16: true })) {

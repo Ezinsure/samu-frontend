@@ -167,7 +167,7 @@ function UserFormBody({ user, onClose, onSaved }: UserFormBodyProps) {
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (form.phone.trim() && !isValidRwandaMobile(form.phone)) {
-      toast.error("Phone must be a Rwandan mobile number starting with 07");
+      toast.error("Enter 10 digits starting with 07");
       return;
     }
     if (form.nid.trim() && !isValidNid(form.nid, { exact16: true })) {

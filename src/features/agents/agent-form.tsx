@@ -164,12 +164,12 @@ export function AgentForm({
       return;
     }
     if (!isValidRwandaMobile(phone)) {
-      toast.error("Phone must be a Rwandan mobile number starting with 07");
+      toast.error("Enter 10 digits starting with 07");
       return;
     }
     if (emergencyPhone.trim() && !isValidRwandaMobile(emergencyPhone)) {
       toast.error(
-        "Emergency phone must be a Rwandan mobile number starting with 07",
+        "Emergency phone: enter 10 digits starting with 07",
       );
       return;
     }
