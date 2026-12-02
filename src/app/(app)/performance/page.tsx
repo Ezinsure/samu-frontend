@@ -120,7 +120,10 @@ export default function CoaPerformanceLogPage() {
   const router = useRouter();
   const canUse =
     user?.role === "COMMUNITY_OPPORTUNITY_ASSOCIATE" ||
-    user?.role === "ADMIN";
+    user?.role === "ADMIN" ||
+    user?.role === "OPERATIONS_MANAGER";
+  const officeMode =
+    user?.role === "ADMIN" || user?.role === "OPERATIONS_MANAGER";
 
   const [tab, setTab] = useState("overview");
   const [month, setMonth] = useState(currentMonth);
@@ -363,8 +366,12 @@ export default function CoaPerformanceLogPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="My performance"
-        description="Track monthly imihigo targets, then review clients and files you have already logged by service line and period."
+        title={officeMode ? "Office performance log" : "My performance"}
+        description={
+          officeMode
+            ? "Log walk-in clients at the office. You are not scored against COA monthly targets — use Collective targets for network imihigo."
+            : "Track monthly imihigo targets, then review clients and files you have already logged by service line and period."
+        }
       />
 
       <Tabs
@@ -419,7 +426,9 @@ export default function CoaPerformanceLogPage() {
                 </Button>
               </div>
               <p className="w-full text-xs text-foreground-muted sm:ml-auto sm:w-auto">
-                Showing targets for {formatMonthLabel(month)}
+                {officeMode
+                  ? `Logging for ${formatMonthLabel(month)} (no personal targets)`
+                  : `Showing targets for ${formatMonthLabel(month)}`}
               </p>
             </CardContent>
           </Card>
@@ -499,7 +508,14 @@ export default function CoaPerformanceLogPage() {
                     <div className="mt-auto space-y-1.5">
                       <p className="text-sm tabular-nums text-foreground">
                         <span className="font-semibold">{actual}</span>
-                        <span className="text-foreground-muted"> / {target}</span>
+                        {officeMode ? (
+                          <span className="text-foreground-muted"> logged</span>
+                        ) : (
+                          <span className="text-foreground-muted">
+                            {" "}
+                            / {target}
+                          </span>
+                        )}
                       </p>
                       {metric.key === "ezinsure_agents_applied" ? (
                         <p className="text-[10px] tabular-nums text-foreground-muted">
@@ -512,25 +528,39 @@ export default function CoaPerformanceLogPage() {
                           {incomplete} incomplete
                         </p>
                       ) : null}
-                      <div className="h-1 overflow-hidden rounded-full bg-muted">
-                        <div
-                          className={cn(
-                            "h-full rounded-full transition-all",
-                            met ? "bg-success" : "bg-primary-600",
-                          )}
-                          style={{ width: `${percent}%` }}
-                        />
-                      </div>
-                      <div className="flex items-center justify-between gap-1 text-[10px] text-foreground-muted">
-                        <span>
-                          {remaining > 0 ? `${remaining} left` : "Target met"}
-                        </span>
-                        <span className="font-medium text-primary-600 opacity-0 transition-opacity group-hover:opacity-100">
-                          {metric.evidenceType === "auto_irembo"
-                            ? "Invites"
-                            : "Log"}
-                        </span>
-                      </div>
+                      {officeMode ? (
+                        <div className="flex items-center justify-end text-[10px] text-foreground-muted">
+                          <span className="font-medium text-primary-600 opacity-0 transition-opacity group-hover:opacity-100">
+                            {metric.evidenceType === "auto_irembo"
+                              ? "Invites"
+                              : "Log"}
+                          </span>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="h-1 overflow-hidden rounded-full bg-muted">
+                            <div
+                              className={cn(
+                                "h-full rounded-full transition-all",
+                                met ? "bg-success" : "bg-primary-600",
+                              )}
+                              style={{ width: `${percent}%` }}
+                            />
+                          </div>
+                          <div className="flex items-center justify-between gap-1 text-[10px] text-foreground-muted">
+                            <span>
+                              {remaining > 0
+                                ? `${remaining} left`
+                                : "Target met"}
+                            </span>
+                            <span className="font-medium text-primary-600 opacity-0 transition-opacity group-hover:opacity-100">
+                              {metric.evidenceType === "auto_irembo"
+                                ? "Invites"
+                                : "Log"}
+                            </span>
+                          </div>
+                        </>
+                      )}
                     </div>
                   </button>
                 );

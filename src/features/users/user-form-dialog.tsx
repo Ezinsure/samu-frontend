@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { FormField } from "@/components/shared/form-field";
 import { OptionSelect } from "@/components/shared/option-select";
@@ -28,6 +28,7 @@ import {
   type UserStatus,
 } from "@/lib/api/users";
 import { useAuth } from "@/lib/auth/auth-context";
+import { OPS_ASSIGNABLE_USER_ROLES } from "@/types";
 import { isPasswordStrong } from "@/lib/auth/password-rules";
 import {
   districtsForProvince,
@@ -140,6 +141,14 @@ function UserFormBody({ user, onClose, onSaved }: UserFormBodyProps) {
   const { user: me } = useAuth();
   const isEdit = user !== null;
   const isSelf = isEdit && user.id === me?.userId;
+  const roleOptions = useMemo(() => {
+    if (me?.role === "OPERATIONS_MANAGER") {
+      return USER_ROLE_OPTIONS.filter((option) =>
+        (OPS_ASSIGNABLE_USER_ROLES as readonly string[]).includes(option.value),
+      );
+    }
+    return USER_ROLE_OPTIONS;
+  }, [me?.role]);
 
   const [form, setForm] = useState(() => initialState(user));
   const [saving, setSaving] = useState(false);
@@ -256,7 +265,7 @@ function UserFormBody({ user, onClose, onSaved }: UserFormBodyProps) {
             id="user-role"
             value={form.role}
             onChange={(role) => patch({ role: role as AppRole })}
-            options={USER_ROLE_OPTIONS}
+            options={roleOptions}
             disabled={isSelf}
           />
         </FormField>

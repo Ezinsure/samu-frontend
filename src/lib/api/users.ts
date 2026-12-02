@@ -87,9 +87,11 @@ export function userStatusTone(status: UserStatus) {
   return "inactive" as const;
 }
 
-/** UI hint only — the API restricts user management to ADMIN. */
+/** UI hint — Admin or Operations Manager (Ops cannot create Admins). */
 export function canManageUsers(viewer?: SessionUser | null) {
-  return viewer?.role === "ADMIN";
+  return (
+    viewer?.role === "ADMIN" || viewer?.role === "OPERATIONS_MANAGER"
+  );
 }
 
 const userPath = (id: string) => `/users/${encodeURIComponent(id)}`;

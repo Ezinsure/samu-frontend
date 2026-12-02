@@ -8,9 +8,18 @@ export type AppRole =
   | "COMMUNITY_OPPORTUNITY_ASSOCIATE"
   | "AGENT";
 
-/** Roles shown when creating/editing users (Ops/MD soft-removed). */
+/** Roles shown when creating/editing users (MD soft-removed). */
 export const PRODUCT_USER_ROLES: AppRole[] = [
   "ADMIN",
+  "OPERATIONS_MANAGER",
+  "TERRITORY_COORDINATOR",
+  "COMMUNITY_OPPORTUNITY_ASSOCIATE",
+  "AGENT",
+];
+
+/** Roles Operations Manager may assign (never ADMIN). */
+export const OPS_ASSIGNABLE_USER_ROLES: AppRole[] = [
+  "OPERATIONS_MANAGER",
   "TERRITORY_COORDINATOR",
   "COMMUNITY_OPPORTUNITY_ASSOCIATE",
   "AGENT",

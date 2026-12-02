@@ -130,7 +130,8 @@ function collectiveMetricSummary(report: AdminCoaMonthReport) {
 
 export default function AdminCoaPerformancePage() {
   const { user } = useAuth();
-  const isAdmin = user?.role === "ADMIN";
+  const isAdmin =
+    user?.role === "ADMIN" || user?.role === "OPERATIONS_MANAGER";
 
   const [month, setMonth] = useState(currentMonth);
   const [report, setReport] = useState<AdminCoaMonthReport | null>(null);
