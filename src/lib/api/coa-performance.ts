@@ -1,4 +1,8 @@
-import { API_BASE_URL, apiRequest } from "@/lib/http/client";
+import {
+  API_BASE_URL,
+  apiRequest,
+  apiRequestEnvelope,
+} from "@/lib/http/client";
 import { runMutation } from "@/lib/http/mutation";
 import type { CoaMetric } from "@/lib/api/coa-metrics";
 import type { DocumentViewerSource } from "@/components/shared/document-viewer";
@@ -346,6 +350,82 @@ export async function downloadAdminCoaReportCsv(month: string): Promise<void> {
   const a = document.createElement("a");
   a.href = objectUrl;
   a.download = `coa-performance-${month}.csv`;
+  a.click();
+  URL.revokeObjectURL(objectUrl);
+}
+
+export interface AdminEvidenceClientRow {
+  id: string;
+  fullName: string;
+  phone?: string;
+  email?: string;
+  nidNumber?: string;
+  accountRef?: string;
+  simNumber?: string;
+  variantKey?: string;
+  completionStatus: CoaEvidenceCompletionStatus;
+  createdAt: string;
+  metricKey: string;
+  metricLabel: string;
+  month: string;
+  coa: {
+    id: string;
+    name: string;
+    email: string;
+    workingDistrict?: string;
+  };
+  district?: string;
+  contractStorageKeys: string[];
+  data?: Record<string, unknown>;
+}
+
+export function listAdminEvidence(query: {
+  page?: number;
+  pageSize?: number;
+  month?: string;
+  metricKey?: string;
+  variantKey?: string;
+  completionStatus?: CoaEvidenceCompletionStatus;
+  coaUserId?: string;
+  district?: string;
+  search?: string;
+}): Promise<{
+  data: AdminEvidenceClientRow[];
+  meta: {
+    page: number;
+    pageSize: number;
+    total: number;
+    totalPages: number;
+    month?: string;
+  };
+}> {
+  return apiRequestEnvelope("/coa-performance/admin/evidence", {
+    query,
+  });
+}
+
+export async function downloadAdminEvidenceCsv(query: {
+  month?: string;
+  metricKey?: string;
+  variantKey?: string;
+  completionStatus?: CoaEvidenceCompletionStatus;
+  coaUserId?: string;
+  district?: string;
+  search?: string;
+}): Promise<void> {
+  const url = new URL(
+    `${API_BASE_URL}/api/v1/coa-performance/admin/evidence.csv`,
+  );
+  for (const [key, value] of Object.entries(query)) {
+    if (value) url.searchParams.set(key, String(value));
+  }
+  const res = await fetch(url.toString(), { credentials: "include" });
+  if (!res.ok) throw new Error(`Export failed (${res.status})`);
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = objectUrl;
+  a.download = `coa-evidence-${query.month ?? "export"}.csv`;
   a.click();
   URL.revokeObjectURL(objectUrl);
 }
