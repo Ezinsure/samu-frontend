@@ -38,9 +38,22 @@ export interface AudiencePresetMeta {
   allowsUserPick: boolean;
 }
 
+export interface BroadcastEmailTemplate {
+  key: string;
+  label: string;
+  description: string;
+  category: "performance" | "general";
+  suggestedAudience: AudiencePresetKey;
+  subject: string;
+  body: string;
+}
+
 export interface BroadcastMeta {
   placeholders: BroadcastPlaceholder[];
   audiencePresets: AudiencePresetMeta[];
+  templates: BroadcastEmailTemplate[];
+  defaultTemplateKey: string;
+  /** @deprecated prefer templates */
   defaultSubject: string;
   defaultBody: string;
 }
@@ -59,6 +72,7 @@ export interface BroadcastCampaign {
   subject: string;
   bodyTemplate: string;
   templateKey: string;
+  templateLabel?: string;
   audienceFilter: AudienceFilter | unknown;
   month: string;
   status: BroadcastCampaignStatus;
