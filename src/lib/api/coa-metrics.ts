@@ -30,6 +30,8 @@ export interface CoaVariantFieldDef {
   mapsTo?: CoaVariantFieldMapsTo;
   defaultFrom?: "actorName" | "actorDistrict";
   placeholder?: string;
+  /** Public URL for a blank/template PDF next to file uploads. */
+  templateUrl?: string;
 }
 
 export interface CoaMetricVariant {

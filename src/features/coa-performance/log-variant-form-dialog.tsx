@@ -96,6 +96,9 @@ export function LogVariantFormDialog({
   const [stockUnitByField, setStockUnitByField] = useState<
     Record<string, string>
   >({});
+  const [manualSerialByField, setManualSerialByField] = useState<
+    Record<string, boolean>
+  >({});
   const [notes, setNotes] = useState("");
   const [gpsLat, setGpsLat] = useState<number | null>(null);
   const [gpsLng, setGpsLng] = useState<number | null>(null);
@@ -129,6 +132,7 @@ export function LogVariantFormDialog({
     if (open) {
       setValues(defaults);
       setStockUnitByField({});
+      setManualSerialByField({});
       setNotes("");
       setGpsLat(null);
       setGpsLng(null);
@@ -260,7 +264,13 @@ export function LogVariantFormDialog({
       }
       const stockType = stockTypeForField(field.key, variant.key);
       if (stockType) {
-        if (field.required && !stockUnitByField[field.key]) {
+        if (manualSerialByField[field.key]) {
+          const raw = (values[field.key] ?? "").trim();
+          if (field.required && raw.length < 3) {
+            toast.error(`Enter ${field.label} (at least 3 characters)`);
+            return;
+          }
+        } else if (field.required && !stockUnitByField[field.key]) {
           toast.error(`Select ${field.label} from your stock`);
           return;
         }
@@ -285,6 +295,7 @@ export function LogVariantFormDialog({
     const stockUnitIds = [
       ...new Set(Object.values(stockUnitByField).filter(Boolean)),
     ];
+    const usesManualSerial = Object.values(manualSerialByField).some(Boolean);
 
     const data: Record<string, unknown> = {};
     const client: {
@@ -300,7 +311,12 @@ export function LogVariantFormDialog({
       gpsLng?: number;
       gpsPhotoKey?: string;
       stockUnitIds?: string[];
-    } = { variantKey: variant.key, stockUnitIds };
+      manualSerial?: boolean;
+    } = {
+      variantKey: variant.key,
+      stockUnitIds: usesManualSerial ? [] : stockUnitIds,
+      manualSerial: usesManualSerial || undefined,
+    };
 
     for (const field of schema) {
       if (field.type === "gps") continue;
@@ -409,11 +425,18 @@ export function LogVariantFormDialog({
                       label={field.label}
                       typeKey={stockType}
                       required={field.required}
+                      allowManual
                       value={stockUnitByField[field.key]}
+                      manualSerial={values[field.key] ?? ""}
                       excludeIds={Object.entries(stockUnitByField)
                         .filter(([key]) => key !== field.key)
                         .map(([, id]) => id)}
                       onChange={(unit) => {
+                        setManualSerialByField((prev) => {
+                          const next = { ...prev };
+                          delete next[field.key];
+                          return next;
+                        });
                         setStockUnitByField((prev) => {
                           const next = { ...prev };
                           if (!unit) delete next[field.key];
@@ -421,6 +444,20 @@ export function LogVariantFormDialog({
                           return next;
                         });
                         patch(field.key, unit?.serial ?? "");
+                      }}
+                      onManualSerialChange={(serial) => {
+                        setManualSerialByField((prev) => {
+                          const next = { ...prev };
+                          if (serial.trim()) next[field.key] = true;
+                          else delete next[field.key];
+                          return next;
+                        });
+                        setStockUnitByField((prev) => {
+                          const next = { ...prev };
+                          delete next[field.key];
+                          return next;
+                        });
+                        patch(field.key, serial);
                       }}
                     />
                   </div>
@@ -435,6 +472,18 @@ export function LogVariantFormDialog({
                       label={field.label}
                       required={field.required}
                     >
+                      {field.templateUrl ? (
+                        <p className="mb-2 text-xs text-muted-foreground">
+                          <a
+                            href={field.templateUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-medium text-primary-600 underline"
+                          >
+                            Download blank template
+                          </a>
+                        </p>
+                      ) : null}
                       <label className="inline-flex">
                         <input
                           type="file"

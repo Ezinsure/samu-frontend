@@ -901,6 +901,18 @@ export function declineStockTransfer(
   );
 }
 
+export function cancelStockAssignment(
+  id: string,
+  input?: { note?: string },
+): Promise<MutationResult<StockTransfer>> {
+  return runMutation(() =>
+    apiRequest<StockTransfer>(
+      `/stock/transfers/${encodeURIComponent(id)}/cancel-assignment`,
+      { method: "POST", body: input ?? {} },
+    ),
+  );
+}
+
 export function respondStockTransfer(
   id: string,
   input: {
