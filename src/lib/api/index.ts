@@ -358,6 +358,7 @@ export function canAccessPath(role: AppRole, pathname: string): boolean {
     "/territories": ["ADMIN"],
     "/analytics": ["ADMIN"],
     "/messaging": ["ADMIN"],
+    "/broadcasts": ["ADMIN"],
     "/reports": ["ADMIN"],
     "/users": ["ADMIN"],
     "/fraud": ["ADMIN"],
