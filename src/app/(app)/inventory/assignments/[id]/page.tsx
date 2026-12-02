@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { toast } from "sonner";
 import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { PermissionDenied } from "@/components/shared/permission-denied";
@@ -13,6 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   canManageStock,
+  cancelStockAssignment,
   formatTransferContents,
   getStockTransfer,
   isQuantityTransfer,
@@ -64,6 +66,7 @@ export default function InventoryAssignmentDetailPage() {
   const [transfer, setTransfer] = useState<StockTransfer | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -87,6 +90,29 @@ export default function InventoryAssignmentDetailPage() {
   if (user && !canManageStock(user)) return <PermissionDenied />;
 
   const quantityMode = transfer ? isQuantityTransfer(transfer) : false;
+  const canCancel =
+    transfer?.kind === "assignment" && transfer.status === "pending";
+
+  async function handleCancel() {
+    if (!transfer || !canCancel) return;
+    const confirmed = window.confirm(
+      "Cancel this pending assignment? Serials return to warehouse and quantity reservations are released.",
+    );
+    if (!confirmed) return;
+    setCancelling(true);
+    const result = await cancelStockAssignment(transfer.id, {
+      note: "Cancelled by office before acceptance",
+    });
+    setCancelling(false);
+    if (!result.ok) {
+      toast.error("Could not cancel assignment", {
+        description: result.error,
+      });
+      return;
+    }
+    toast.success("Assignment cancelled");
+    setTransfer(result.data);
+  }
 
   return (
     <div className="space-y-6">
@@ -102,12 +128,24 @@ export default function InventoryAssignmentDetailPage() {
             : "Handoff outcomes, serial decisions, and event timeline."
         }
         actions={
-          <Button asChild variant="secondary">
-            <Link href="/inventory/assignments">
-              <ArrowLeft className="h-4 w-4" />
-              Back to assignments
-            </Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {canCancel ? (
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={cancelling}
+                onClick={() => void handleCancel()}
+              >
+                {cancelling ? "Cancelling…" : "Cancel assignment"}
+              </Button>
+            ) : null}
+            <Button asChild variant="secondary">
+              <Link href="/inventory/assignments">
+                <ArrowLeft className="h-4 w-4" />
+                Back to assignments
+              </Link>
+            </Button>
+          </div>
         }
       />
 
