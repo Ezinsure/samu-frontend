@@ -28,6 +28,26 @@ export function isValidRwandaMobile(raw: string): boolean {
   return /^07\d{8}$/.test(normalizeRwandaMobile(raw));
 }
 
+/** Shared copy for Rwanda mobile validation (prefix + length). */
+export const RWANDA_MOBILE_HINT = "Enter 10 digits starting with 07";
+
+/**
+ * Distinguish prefix vs length failures for inline/toast messages.
+ * Returns null when the number is valid after normalization.
+ */
+export function rwandaMobileError(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return "Phone is required";
+  const digits = normalizeRwandaMobile(trimmed);
+  if (!/^07/.test(digits) && !/^7\d{0,8}$/.test(digits)) {
+    return "Phone must start with 07";
+  }
+  if (!/^07\d{8}$/.test(digits)) {
+    return "Phone must be exactly 10 digits (07XXXXXXXX)";
+  }
+  return null;
+}
+
 /** Client/evidence phones stay loose (length + safe chars). */
 export function isValidLoosePhone(raw: string): boolean {
   const trimmed = raw.trim();

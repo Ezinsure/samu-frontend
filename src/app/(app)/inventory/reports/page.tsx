@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useDebouncedValue } from "@/lib/hooks/use-debounced-value";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Download, Mail } from "lucide-react";
@@ -49,7 +50,8 @@ import {
 
 export default function InventoryReportsPage() {
   const { user } = useAuth();
-  const [agingDays, setAgingDays] = useState(30);
+  const [agingDaysInput, setAgingDaysInput] = useState(30);
+  const agingDays = useDebouncedValue(agingDaysInput, 400);
   const [workspace, setWorkspace] = useState<StockReportsWorkspace | null>(null);
   const [aging, setAging] = useState<StockAgingReport | null>(null);
   const [lowStock, setLowStock] = useState<StockLowStockReport | null>(null);
@@ -61,8 +63,10 @@ export default function InventoryReportsPage() {
     useState<StockIntakeBatchDetail | null>(null);
   const [batchDetailLoading, setBatchDetailLoading] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [agingRefreshing, setAgingRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const initialLoadDone = useRef(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -89,6 +93,7 @@ export default function InventoryReportsPage() {
       setDiscrepancies(discrepancyData);
       setBatches(batchData.data);
       setCatalog(catalogData);
+      initialLoadDone.current = true;
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not load stock reports",
@@ -98,9 +103,32 @@ export default function InventoryReportsPage() {
     }
   }, [agingDays]);
 
+  const refreshAging = useCallback(async (days: number) => {
+    setAgingRefreshing(true);
+    try {
+      const [workspaceData, agingData] = await Promise.all([
+        getStockReportsWorkspace(days),
+        getStockAgingReport({ days }),
+      ]);
+      setWorkspace(workspaceData);
+      setAging(agingData);
+    } catch (err) {
+      toast.error("Could not refresh aging report", {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setAgingRefreshing(false);
+    }
+  }, []);
+
   useEffect(() => {
-    if (canManageStock(user)) void load();
-  }, [user, load]);
+    if (!canManageStock(user)) return;
+    if (!initialLoadDone.current) {
+      void load();
+      return;
+    }
+    void refreshAging(agingDays);
+  }, [user, agingDays, load, refreshAging]);
 
   if (user && !canManageStock(user)) return <PermissionDenied />;
 
@@ -399,9 +427,11 @@ export default function InventoryReportsPage() {
                   type="number"
                   min={1}
                   className="w-24"
-                  value={agingDays}
+                  value={agingDaysInput}
                   onChange={(e) =>
-                    setAgingDays(Math.max(1, Number(e.target.value) || 30))
+                    setAgingDaysInput(
+                      Math.max(1, Number(e.target.value) || 30),
+                    )
                   }
                 />
                 <span className="text-sm text-muted-foreground">days</span>
@@ -409,9 +439,10 @@ export default function InventoryReportsPage() {
                   type="button"
                   size="sm"
                   variant="secondary"
-                  onClick={() => void load()}
+                  disabled={agingRefreshing}
+                  onClick={() => void refreshAging(agingDaysInput)}
                 >
-                  Refresh
+                  {agingRefreshing ? "Refreshing…" : "Refresh"}
                 </Button>
               </div>
             </CardHeader>

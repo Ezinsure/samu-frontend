@@ -90,12 +90,10 @@ const MY_WORK: NavItem[] = [
     icon: UserPlus,
     roles: [
       "ADMIN",
+      "OPERATIONS_MANAGER",
       "TERRITORY_COORDINATOR",
       "COMMUNITY_OPPORTUNITY_ASSOCIATE",
     ],
-    locked: true,
-    lockedForRoles: ["ADMIN"],
-    lockedReason: LAUNCH_LOCK,
   },
   {
     title: "Activities",

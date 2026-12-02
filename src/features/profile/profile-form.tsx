@@ -70,7 +70,7 @@ export function ProfileForm({ user }: { user: SessionUser }) {
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (phone.trim() && !isValidRwandaMobile(phone)) {
-      toast.error("Phone must be a Rwandan mobile number starting with 07");
+      toast.error("Enter 10 digits starting with 07");
       return;
     }
     if (nid.trim() && !isValidNid(nid, { exact16: true })) {
