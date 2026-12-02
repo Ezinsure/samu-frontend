@@ -110,7 +110,11 @@ const MY_WORK: NavItem[] = [
     title: "Performance",
     href: "/performance",
     icon: ClipboardList,
-    roles: ["COMMUNITY_OPPORTUNITY_ASSOCIATE", "ADMIN"],
+    roles: [
+      "COMMUNITY_OPPORTUNITY_ASSOCIATE",
+      "ADMIN",
+      "OPERATIONS_MANAGER",
+    ],
   },
   {
     title: "My stock",

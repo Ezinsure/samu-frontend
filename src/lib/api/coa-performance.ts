@@ -18,6 +18,8 @@ export interface CoaProgressRow {
 
 export interface CoaProgress {
   month: string;
+  /** True for Admin / Ops Manager — they log walk-ins without personal targets. */
+  officeMode?: boolean;
   rows: CoaProgressRow[];
 }
 

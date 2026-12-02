@@ -415,7 +415,9 @@ export const STOCK_UNIT_STATUS_OPTIONS: FilterOption[] = [
 ];
 
 export function canManageStock(viewer?: SessionUser | null) {
-  return viewer?.role === "ADMIN";
+  return (
+    viewer?.role === "ADMIN" || viewer?.role === "OPERATIONS_MANAGER"
+  );
 }
 
 export function canUseMyStock(viewer?: SessionUser | null) {
