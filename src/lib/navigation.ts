@@ -23,6 +23,7 @@ import {
   Handshake,
   ShoppingBag,
   MessageCircleHeart,
+  MessageCircle,
   Layers,
   ClipboardList,
   Link2,
@@ -138,6 +139,11 @@ const MY_WORK: NavItem[] = [
     href: "/sales",
     icon: ShoppingBag,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
+  },
+  {
+    title: "App feedback",
+    href: "/app-feedback",
+    icon: MessageCircle,
   },
   {
     title: "Feedback",
@@ -436,6 +442,11 @@ export function getNavGroupsForRole(role: AppRole): NavGroup[] {
             icon: Users,
             locked: true,
             lockedReason: "Agent portal is not enabled yet",
+          },
+          {
+            title: "App feedback",
+            href: "/app-feedback",
+            icon: MessageCircle,
           },
         ],
       },

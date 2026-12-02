@@ -337,7 +337,9 @@ export function canAccessPath(role: AppRole, pathname: string): boolean {
       pathname === "/agent" ||
       pathname.startsWith("/agent/") ||
       pathname === "/profile" ||
-      pathname.startsWith("/profile/")
+      pathname.startsWith("/profile/") ||
+      pathname === "/app-feedback" ||
+      pathname.startsWith("/app-feedback/")
     );
   }
 
