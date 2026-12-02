@@ -486,16 +486,18 @@ export default function CoaPerformanceLogPage() {
                       <span
                         className={cn(
                           "flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-md)]",
-                          met
+                          !officeMode && met
                             ? "bg-success/15 text-success"
                             : "bg-primary-600/10 text-primary-600",
                         )}
                       >
                         <Icon className="h-4.5 w-4.5 h-4 w-4" aria-hidden />
                       </span>
-                      <span className="text-[11px] font-semibold tabular-nums text-foreground-muted">
-                        {percent}%
-                      </span>
+                      {!officeMode ? (
+                        <span className="text-[11px] font-semibold tabular-nums text-foreground-muted">
+                          {percent}%
+                        </span>
+                      ) : null}
                     </div>
                     <div className="min-w-0 space-y-1">
                       <p className="line-clamp-2 text-sm font-semibold leading-snug text-foreground">
