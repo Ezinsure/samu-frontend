@@ -55,6 +55,29 @@ function currentMonth(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
+/** Closed/reporting month — typical default when sending a monthly performance email. */
+function previousMonth(): string {
+  const now = new Date();
+  const d = new Date(Date.UTC(now.getFullYear(), now.getMonth() - 1, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+function formatMonthLabel(value: string): string {
+  const [yRaw, mRaw] = value.split("-");
+  if (!yRaw || !mRaw) return value;
+  const d = new Date(Date.UTC(Number(yRaw), Number(mRaw) - 1, 1));
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleString(undefined, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function defaultMonthForTemplate(template: BroadcastEmailTemplate): string {
+  return template.category === "performance" ? previousMonth() : currentMonth();
+}
+
 function campaignStatusTone(status: BroadcastCampaign["status"]): StatusTone {
   switch (status) {
     case "completed":
@@ -106,7 +129,7 @@ export default function BroadcastsPage() {
   const [meta, setMeta] = useState<BroadcastMeta | null>(null);
   const [directory, setDirectory] = useState<BroadcastSelectableUser[]>([]);
 
-  const [month, setMonth] = useState(currentMonth);
+  const [month, setMonth] = useState(previousMonth);
   const [templateKey, setTemplateKey] = useState("monthly_coa_performance");
   const [subject, setSubject] = useState("");
   const [bodyTemplate, setBodyTemplate] = useState("");
@@ -153,6 +176,7 @@ export default function BroadcastsPage() {
     setSubject(template.subject);
     setBodyTemplate(template.body);
     setPreset(template.suggestedAudience);
+    setMonth(defaultMonthForTemplate(template));
     if (template.suggestedAudience !== "selected_users") {
       setSelectedUserIds([]);
     }
@@ -161,10 +185,7 @@ export default function BroadcastsPage() {
   }
 
   function requestTemplate(template: BroadcastEmailTemplate) {
-    if (template.key === templateKey) {
-      applyTemplate(template);
-      return;
-    }
+    if (template.key === templateKey) return;
     const dirty =
       (subject.trim() !== "" && subject !== (activeTemplate?.subject ?? "")) ||
       (bodyTemplate.trim() !== "" &&
@@ -214,6 +235,7 @@ export default function BroadcastsPage() {
         setSubject(starter.subject);
         setBodyTemplate(starter.body);
         setPreset(starter.suggestedAudience);
+        setMonth(defaultMonthForTemplate(starter));
       }
     } catch (err) {
       toast.error("Could not load broadcast tools", {
@@ -604,6 +626,40 @@ export default function BroadcastsPage() {
 
                 <section className="space-y-4 rounded-[var(--radius-lg)] border border-border bg-surface p-5 shadow-[var(--samu-shadow-card)]">
                   <div>
+                    <h2 className="text-base font-semibold">
+                      Performance period
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                      Choose the month the email is about — not the day you
+                      send it. Example: in December you can send November
+                      results.
+                    </p>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-[minmax(12rem,16rem)_1fr]">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="broadcast-month">Month</Label>
+                      <Input
+                        id="broadcast-month"
+                        type="month"
+                        value={month}
+                        onChange={(e) => {
+                          setMonth(e.target.value);
+                          setPreview(null);
+                        }}
+                      />
+                    </div>
+                    <div className="flex flex-col justify-end rounded-md border border-dashed border-border bg-muted/20 px-3 py-2.5 text-sm">
+                      <p className="font-medium">{formatMonthLabel(month)}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Used for {"{month}"} placeholders, performance figures,
+                        and audiences like 0% or at-risk COAs.
+                      </p>
+                    </div>
+                  </div>
+                </section>
+
+                <section className="space-y-4 rounded-[var(--radius-lg)] border border-border bg-surface p-5 shadow-[var(--samu-shadow-card)]">
+                  <div>
                     <h2 className="text-base font-semibold">Audience</h2>
                     <p className="text-sm text-muted-foreground">
                       Choose who should receive this broadcast. Templates
@@ -611,42 +667,29 @@ export default function BroadcastsPage() {
                     </p>
                   </div>
 
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="broadcast-month">Reference month</Label>
-                      <Input
-                        id="broadcast-month"
-                        type="month"
-                        value={month}
-                        onChange={(e) => setMonth(e.target.value)}
-                      />
-                      {activePreset?.needsMonth ? (
-                        <p className="text-xs text-muted-foreground">
-                          Used to evaluate performance-based audiences.
-                        </p>
-                      ) : null}
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="broadcast-preset">Audience preset</Label>
-                      <select
-                        id="broadcast-preset"
-                        className={selectClass}
-                        value={preset}
-                        onChange={(e) => {
-                          setPreset(e.target.value as AudiencePresetKey);
-                          setPreview(null);
-                        }}
-                      >
-                        {meta.audiencePresets.map((p) => (
-                          <option key={p.key} value={p.key}>
-                            {p.label}
-                          </option>
-                        ))}
-                      </select>
-                      <p className="text-xs text-muted-foreground">
-                        {activePreset?.description}
-                      </p>
-                    </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="broadcast-preset">Audience preset</Label>
+                    <select
+                      id="broadcast-preset"
+                      className={selectClass}
+                      value={preset}
+                      onChange={(e) => {
+                        setPreset(e.target.value as AudiencePresetKey);
+                        setPreview(null);
+                      }}
+                    >
+                      {meta.audiencePresets.map((p) => (
+                        <option key={p.key} value={p.key}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-xs text-muted-foreground">
+                      {activePreset?.description}
+                      {activePreset?.needsMonth
+                        ? ` Evaluated using ${formatMonthLabel(month)}.`
+                        : ""}
+                    </p>
                   </div>
 
                   {preset === "selected_users" ? (
@@ -818,7 +861,8 @@ export default function BroadcastsPage() {
                     <div>
                       <h2 className="text-base font-semibold">Live preview</h2>
                       <p className="text-sm text-muted-foreground">
-                        Rendered for one matched recipient.
+                        {formatMonthLabel(month)} · rendered for one matched
+                        recipient.
                       </p>
                     </div>
                   </div>
@@ -1078,16 +1122,22 @@ export default function BroadcastsPage() {
               (
               {activePreset?.label ??
                 audienceFilterLabel(audienceFilter, meta?.audiencePresets)}
-              ) for{" "}
-              <span className="font-medium text-foreground">{month}</span>.
-              Messages are delivered through the outbox in batches.
+              ). Messages are delivered through the outbox in batches.
             </DialogDescription>
           </DialogHeader>
-          <div className="rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">
-              Subject
-            </p>
-            <p className="mt-1 font-medium leading-snug">{subject.trim()}</p>
+          <div className="space-y-2">
+            <div className="rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                Performance period
+              </p>
+              <p className="mt-1 font-medium">{formatMonthLabel(month)}</p>
+            </div>
+            <div className="rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                Subject
+              </p>
+              <p className="mt-1 font-medium leading-snug">{subject.trim()}</p>
+            </div>
           </div>
           <DialogFooter>
             <Button
