@@ -144,16 +144,18 @@ export function buildUserColumns(
       cell: (row) => row.agentName ?? "—",
     },
     {
-      id: "lastLogin",
-      header: "Last sign-in",
-      cell: (row) =>
-        row.lastLoginAt ? (
-          <span title={format(new Date(row.lastLoginAt), "dd MMM yyyy HH:mm")}>
-            {formatDistanceToNow(new Date(row.lastLoginAt), { addSuffix: true })}
+      id: "lastActive",
+      header: "Last active",
+      cell: (row) => {
+        const at = row.lastActiveAt ?? row.lastLoginAt;
+        return at ? (
+          <span title={format(new Date(at), "dd MMM yyyy HH:mm")}>
+            {formatDistanceToNow(new Date(at), { addSuffix: true })}
           </span>
         ) : (
           <span className="text-foreground-secondary">Never</span>
-        ),
+        );
+      },
     },
     {
       id: "actions",
