@@ -320,6 +320,12 @@ const INSIGHTS: NavItem[] = [
 
 const ADMIN: NavItem[] = [
   {
+    title: "Broadcasts",
+    href: "/broadcasts",
+    icon: Megaphone,
+    roles: ["ADMIN", "OPERATIONS_MANAGER"],
+  },
+  {
     title: "Messaging",
     href: "/messaging",
     icon: MessageSquare,
