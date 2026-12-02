@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { DocumentViewer } from "@/components/shared/document-viewer";
 import { ErrorState } from "@/components/shared/error-state";
+import { FilterBar } from "@/components/shared/filter-bar";
 import { PageHeader } from "@/components/shared/page-header";
 import { PermissionDenied } from "@/components/shared/permission-denied";
 import { StatusBadge, type StatusTone } from "@/components/shared/status-badge";
@@ -35,11 +36,28 @@ import {
   type AdminCoaReportRow,
   type AdminEvidenceClientRow,
 } from "@/lib/api/coa-performance";
+import { cn } from "@/lib/utils";
 
-type RosterSort = "name" | "overall" | "targets";
-type RosterFilter = "all" | "at_risk" | "incomplete_bk";
+type RosterSort =
+  | "overall_desc"
+  | "overall_asc"
+  | "name"
+  | "district"
+  | "targets";
+type RosterFilter =
+  | "all"
+  | "zero"
+  | "at_risk"
+  | "behind"
+  | "on_track"
+  | "all_met"
+  | "incomplete_bk";
 
 const PAGE_SIZE = 20;
+const EVIDENCE_PAGE_SIZE = 15;
+
+const selectClass =
+  "h-10 rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary-600";
 
 function currentMonth(): string {
   const now = new Date();
@@ -146,7 +164,7 @@ export default function AdminCoaPerformancePage() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [districtFilter, setDistrictFilter] = useState("");
-  const [rosterSort, setRosterSort] = useState<RosterSort>("overall");
+  const [rosterSort, setRosterSort] = useState<RosterSort>("overall_desc");
   const [rosterFilter, setRosterFilter] = useState<RosterFilter>("all");
   const [page, setPage] = useState(1);
   const [detail, setDetail] = useState<AdminCoaDetail | null>(null);
@@ -161,9 +179,15 @@ export default function AdminCoaPerformancePage() {
   const [evidenceMetricKey, setEvidenceMetricKey] = useState<string | null>(
     null,
   );
+  const [evidenceMetricLabel, setEvidenceMetricLabel] = useState<string | null>(
+    null,
+  );
   const [evidenceRows, setEvidenceRows] = useState<AdminEvidenceClientRow[]>(
     [],
   );
+  const [evidenceTotal, setEvidenceTotal] = useState(0);
+  const [evidencePage, setEvidencePage] = useState(1);
+  const [evidenceSearch, setEvidenceSearch] = useState("");
   const [evidenceLoading, setEvidenceLoading] = useState(false);
   const [evidenceExporting, setEvidenceExporting] = useState(false);
 
@@ -212,6 +236,45 @@ export default function AdminCoaPerformancePage() {
     ].sort((a, b) => a.localeCompare(b));
   }, [report]);
 
+  const rosterCounts = useMemo(() => {
+    if (!report) {
+      return {
+        all: 0,
+        zero: 0,
+        at_risk: 0,
+        behind: 0,
+        on_track: 0,
+        all_met: 0,
+        incomplete_bk: 0,
+      };
+    }
+    let zero = 0;
+    let at_risk = 0;
+    let behind = 0;
+    let on_track = 0;
+    let all_met = 0;
+    let incomplete_bk = 0;
+    for (const row of report.rows) {
+      if (row.metricsTotal === 0) continue;
+      if (row.overallPercent === 0) zero += 1;
+      if (row.overallPercent < 40) at_risk += 1;
+      else if (row.overallPercent < 70) behind += 1;
+      else on_track += 1;
+      if (row.metricsMet === row.metricsTotal) all_met += 1;
+      const bk = row.progress.find((p) => p.metric.key === "bk_accounts");
+      if (bk && (bk.incomplete ?? 0) > 0) incomplete_bk += 1;
+    }
+    return {
+      all: report.rows.length,
+      zero,
+      at_risk,
+      behind,
+      on_track,
+      all_met,
+      incomplete_bk,
+    };
+  }, [report]);
+
   const filteredRows = useMemo(() => {
     if (!report) return [];
     const q = search.trim().toLowerCase();
@@ -222,7 +285,28 @@ export default function AdminCoaPerformancePage() {
       ) {
         return false;
       }
-      if (rosterFilter === "at_risk" && !(row.overallPercent < 40)) {
+      if (rosterFilter === "zero" && !(row.overallPercent === 0 && row.metricsTotal > 0)) {
+        return false;
+      }
+      if (rosterFilter === "at_risk" && !(row.overallPercent < 40 && row.metricsTotal > 0)) {
+        return false;
+      }
+      if (
+        rosterFilter === "behind" &&
+        !(row.overallPercent >= 40 && row.overallPercent < 70 && row.metricsTotal > 0)
+      ) {
+        return false;
+      }
+      if (
+        rosterFilter === "on_track" &&
+        !(row.overallPercent >= 70 && row.metricsTotal > 0)
+      ) {
+        return false;
+      }
+      if (
+        rosterFilter === "all_met" &&
+        !(row.metricsTotal > 0 && row.metricsMet === row.metricsTotal)
+      ) {
         return false;
       }
       if (rosterFilter === "incomplete_bk") {
@@ -244,38 +328,82 @@ export default function AdminCoaPerformancePage() {
       if (rosterSort === "name") {
         return a.coa.name.localeCompare(b.coa.name);
       }
-      if (rosterSort === "targets") {
-        return b.metricsMet - a.metricsMet || b.overallPercent - a.overallPercent;
+      if (rosterSort === "district") {
+        return (a.coa.workingDistrict ?? "").localeCompare(
+          b.coa.workingDistrict ?? "",
+        ) || a.coa.name.localeCompare(b.coa.name);
       }
-      return b.overallPercent - a.overallPercent || a.coa.name.localeCompare(b.coa.name);
+      if (rosterSort === "targets") {
+        return (
+          b.metricsMet - a.metricsMet ||
+          b.overallPercent - a.overallPercent ||
+          a.coa.name.localeCompare(b.coa.name)
+        );
+      }
+      if (rosterSort === "overall_asc") {
+        return (
+          a.overallPercent - b.overallPercent ||
+          a.coa.name.localeCompare(b.coa.name)
+        );
+      }
+      return (
+        b.overallPercent - a.overallPercent ||
+        a.coa.name.localeCompare(b.coa.name)
+      );
     });
     return rows;
   }, [report, search, districtFilter, rosterFilter, rosterSort]);
 
-  const openEvidence = useCallback(
-    async (metricKey: string) => {
-      setEvidenceMetricKey(metricKey);
-      setEvidenceOpen(true);
+  const loadEvidence = useCallback(
+    async (metricKey: string, pageNum: number, searchValue: string) => {
       setEvidenceLoading(true);
       try {
         const result = await listAdminEvidence({
           month,
           metricKey,
-          page: 1,
-          pageSize: 50,
+          page: pageNum,
+          pageSize: EVIDENCE_PAGE_SIZE,
+          search: searchValue.trim() || undefined,
         });
         setEvidenceRows(result.data);
+        setEvidenceTotal(result.meta.total);
       } catch (err) {
         toast.error("Could not load clients", {
           description: err instanceof Error ? err.message : undefined,
         });
         setEvidenceRows([]);
+        setEvidenceTotal(0);
       } finally {
         setEvidenceLoading(false);
       }
     },
     [month],
   );
+
+  function openEvidence(metricKey: string, metricLabel: string) {
+    setEvidenceMetricKey(metricKey);
+    setEvidenceMetricLabel(metricLabel);
+    setEvidenceSearch("");
+    setEvidencePage(1);
+    setEvidenceRows([]);
+    setEvidenceTotal(0);
+    setEvidenceOpen(true);
+  }
+
+  useEffect(() => {
+    if (!evidenceOpen || !evidenceMetricKey) return;
+    const delay = evidenceSearch.trim() ? 300 : 0;
+    const timer = window.setTimeout(() => {
+      void loadEvidence(evidenceMetricKey, evidencePage, evidenceSearch);
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [
+    evidenceOpen,
+    evidenceMetricKey,
+    evidencePage,
+    evidenceSearch,
+    loadEvidence,
+  ]);
 
   const pagedRows = useMemo(() => {
     const start = (page - 1) * PAGE_SIZE;
@@ -336,7 +464,11 @@ export default function AdminCoaPerformancePage() {
         id: "targets",
         header: "Targets met",
         align: "right",
-        cell: (row) => `${row.metricsMet}/${row.metricsTotal}`,
+        cell: (row) => (
+          <span className="tabular-nums">
+            {row.metricsMet}/{row.metricsTotal}
+          </span>
+        ),
       },
       {
         id: "overall",
@@ -387,6 +519,60 @@ export default function AdminCoaPerformancePage() {
     ];
   }, [detailLoading, openDetail]);
 
+  const evidenceColumns = useMemo((): DataTableColumn<AdminEvidenceClientRow>[] => {
+    return [
+      {
+        id: "client",
+        header: "Client",
+        cell: (row) => (
+          <div className="min-w-0">
+            <p className="font-medium">{row.fullName}</p>
+            <p className="text-xs text-muted-foreground">
+              {[row.phone, row.email, row.accountRef, row.simNumber]
+                .filter(Boolean)
+                .join(" · ") || "—"}
+            </p>
+          </div>
+        ),
+      },
+      {
+        id: "coa",
+        header: "COA",
+        cell: (row) => (
+          <div className="min-w-0">
+            <p className="text-sm">{row.coa.name}</p>
+            <p className="text-xs text-muted-foreground">
+              {row.coa.workingDistrict || row.district || "—"}
+            </p>
+          </div>
+        ),
+      },
+      {
+        id: "status",
+        header: "Status",
+        cell: (row) => (
+          <StatusBadge
+            label={
+              row.completionStatus === "incomplete" ? "Incomplete" : "Complete"
+            }
+            tone={
+              row.completionStatus === "incomplete" ? "warning" : "success"
+            }
+          />
+        ),
+      },
+      {
+        id: "logged",
+        header: "Logged",
+        cell: (row) => (
+          <span className="text-xs text-muted-foreground">
+            {new Date(row.createdAt).toLocaleString()}
+          </span>
+        ),
+      },
+    ];
+  }, []);
+
   if (!isAdmin) {
     return (
       <PermissionDenied
@@ -425,7 +611,7 @@ export default function AdminCoaPerformancePage() {
         <CardContent className="flex flex-wrap items-end gap-3 pt-6">
           <div className="space-y-1.5">
             <label className="text-sm text-foreground-secondary" htmlFor="month">
-              Month
+              Performance month
             </label>
             <Input
               id="month"
@@ -435,82 +621,7 @@ export default function AdminCoaPerformancePage() {
               onChange={(e) => setMonth(e.target.value)}
             />
           </div>
-          <div className="space-y-1.5">
-            <label
-              className="text-sm text-foreground-secondary"
-              htmlFor="coa-search"
-            >
-              Find COA
-            </label>
-            <Input
-              id="coa-search"
-              className="w-64"
-              placeholder="Name, email, or district"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-sm text-foreground-secondary" htmlFor="district">
-              District
-            </label>
-            <select
-              id="district"
-              className="h-10 w-44 rounded-md border border-border bg-background px-3 text-sm"
-              value={districtFilter}
-              onChange={(e) => {
-                setDistrictFilter(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">All districts</option>
-              {districtOptions.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-sm text-foreground-secondary" htmlFor="roster-filter">
-              Filter
-            </label>
-            <select
-              id="roster-filter"
-              className="h-10 w-44 rounded-md border border-border bg-background px-3 text-sm"
-              value={rosterFilter}
-              onChange={(e) => {
-                setRosterFilter(e.target.value as RosterFilter);
-                setPage(1);
-              }}
-            >
-              <option value="all">All COAs</option>
-              <option value="at_risk">At risk (&lt;40%)</option>
-              <option value="incomplete_bk">Has incomplete BK</option>
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-sm text-foreground-secondary" htmlFor="roster-sort">
-              Sort by
-            </label>
-            <select
-              id="roster-sort"
-              className="h-10 w-44 rounded-md border border-border bg-background px-3 text-sm"
-              value={rosterSort}
-              onChange={(e) => {
-                setRosterSort(e.target.value as RosterSort);
-                setPage(1);
-              }}
-            >
-              <option value="overall">Overall %</option>
-              <option value="targets">Targets met</option>
-              <option value="name">Name</option>
-            </select>
-          </div>
-          <Button type="button" onClick={() => void load()}>
+          <Button type="button" variant="secondary" onClick={() => void load()}>
             Refresh
           </Button>
         </CardContent>
@@ -602,7 +713,9 @@ export default function AdminCoaPerformancePage() {
                           type="button"
                           size="sm"
                           variant="secondary"
-                          onClick={() => void openEvidence(item.metric.key)}
+                          onClick={() =>
+                            openEvidence(item.metric.key, item.metric.label)
+                          }
                         >
                           View clients
                         </Button>
@@ -635,25 +748,108 @@ export default function AdminCoaPerformancePage() {
               </CardContent>
             </Card>
           ) : (
-            <div className="space-y-3">
-              <div className="flex items-end justify-between gap-3">
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <h2 className="text-base font-semibold">COA roster</h2>
                   <p className="text-sm text-foreground-muted">
-                    Overall attainment only — open a COA for metric breakdown and
-                    evidence.
+                    Search, filter, and sort the network. Open a COA for metric
+                    breakdown and evidence.
                   </p>
                 </div>
                 <p className="text-xs text-foreground-muted tabular-nums">
-                  {filteredRows.length} of {report.rows.length}
+                  Showing {filteredRows.length} of {report.rows.length}
                 </p>
               </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    ["all", "All"],
+                    ["zero", "0%"],
+                    ["at_risk", "At risk"],
+                    ["behind", "Behind"],
+                    ["on_track", "On track"],
+                    ["all_met", "All met"],
+                    ["incomplete_bk", "Incomplete BK"],
+                  ] as const
+                ).map(([key, label]) => {
+                  const count = rosterCounts[key];
+                  const active = rosterFilter === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => {
+                        setRosterFilter(key);
+                        setPage(1);
+                      }}
+                      className={cn(
+                        "rounded-md border px-2.5 py-1 text-xs font-medium transition",
+                        active
+                          ? "border-primary-600 bg-primary-600/10 text-primary-700"
+                          : "border-border bg-surface text-muted-foreground hover:border-primary-600/40",
+                      )}
+                    >
+                      {label}
+                      <span className="ml-1 tabular-nums opacity-70">
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <FilterBar
+                searchPlaceholder="Search name, email, or district…"
+                searchValue={search}
+                onSearchChange={(value) => {
+                  setSearch(value);
+                  setPage(1);
+                }}
+                filters={
+                  <>
+                    <select
+                      aria-label="District"
+                      className={cn(selectClass, "w-[11rem]")}
+                      value={districtFilter}
+                      onChange={(e) => {
+                        setDistrictFilter(e.target.value);
+                        setPage(1);
+                      }}
+                    >
+                      <option value="">All districts</option>
+                      {districtOptions.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Sort roster"
+                      className={cn(selectClass, "w-[12rem]")}
+                      value={rosterSort}
+                      onChange={(e) => {
+                        setRosterSort(e.target.value as RosterSort);
+                        setPage(1);
+                      }}
+                    >
+                      <option value="overall_desc">Overall % · high first</option>
+                      <option value="overall_asc">Overall % · low first</option>
+                      <option value="targets">Targets met</option>
+                      <option value="name">Name</option>
+                      <option value="district">District</option>
+                    </select>
+                  </>
+                }
+              />
+
               <DataTable
                 columns={columns}
                 data={pagedRows}
                 getRowId={(row) => row.coa.id}
                 emptyTitle="No matching COAs"
-                emptyDescription="Try a different name, email, or district."
+                emptyDescription="Try a different search, district, or status filter."
                 page={page}
                 pageSize={PAGE_SIZE}
                 total={filteredRows.length}
@@ -837,93 +1033,81 @@ export default function AdminCoaPerformancePage() {
           setEvidenceOpen(open);
           if (!open) {
             setEvidenceMetricKey(null);
+            setEvidenceMetricLabel(null);
             setEvidenceRows([]);
+            setEvidenceTotal(0);
+            setEvidencePage(1);
+            setEvidenceSearch("");
           }
         }}
       >
-        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+        <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Logged clients</DialogTitle>
             <DialogDescription>
-              {evidenceMetricKey
-                ? `${evidenceMetricKey.replaceAll("_", " ")} · ${month}`
-                : month}
+              {evidenceMetricLabel ?? evidenceMetricKey ?? "Metric"} · {month} ·{" "}
+              {evidenceTotal} total
             </DialogDescription>
           </DialogHeader>
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled={evidenceExporting || !evidenceMetricKey}
-              onClick={() => {
-                void (async () => {
-                  if (!evidenceMetricKey) return;
-                  setEvidenceExporting(true);
-                  try {
-                    await downloadAdminEvidenceCsv({
-                      month,
-                      metricKey: evidenceMetricKey,
-                    });
-                    toast.success("Evidence CSV downloaded");
-                  } catch (err) {
-                    toast.error("CSV export failed", {
-                      description:
-                        err instanceof Error ? err.message : undefined,
-                    });
-                  } finally {
-                    setEvidenceExporting(false);
-                  }
-                })();
-              }}
-            >
-              {evidenceExporting ? "Exporting…" : "Export CSV"}
-            </Button>
-          </div>
+
+          <FilterBar
+            searchPlaceholder="Search client, COA, account, or SIM…"
+            searchValue={evidenceSearch}
+            onSearchChange={(value) => {
+              setEvidenceSearch(value);
+              setEvidencePage(1);
+            }}
+            actions={
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={evidenceExporting || !evidenceMetricKey}
+                onClick={() => {
+                  void (async () => {
+                    if (!evidenceMetricKey) return;
+                    setEvidenceExporting(true);
+                    try {
+                      await downloadAdminEvidenceCsv({
+                        month,
+                        metricKey: evidenceMetricKey,
+                        search: evidenceSearch.trim() || undefined,
+                      });
+                      toast.success("Evidence CSV downloaded");
+                    } catch (err) {
+                      toast.error("CSV export failed", {
+                        description:
+                          err instanceof Error ? err.message : undefined,
+                      });
+                    } finally {
+                      setEvidenceExporting(false);
+                    }
+                  })();
+                }}
+              >
+                {evidenceExporting ? "Exporting…" : "Export CSV"}
+              </Button>
+            }
+          />
+
           {evidenceLoading ? (
             <div className="space-y-2">
               <Skeleton className="h-16 w-full" />
               <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-16 w-full" />
             </div>
-          ) : evidenceRows.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No client rows for this metric in {month}.
-            </p>
           ) : (
-            <ul className="space-y-2">
-              {evidenceRows.map((row) => (
-                <li
-                  key={row.id}
-                  className="rounded-md border border-border px-3 py-2 text-sm"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <p className="font-medium">{row.fullName}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {row.coa.name}
-                        {row.coa.workingDistrict
-                          ? ` · ${row.coa.workingDistrict}`
-                          : ""}
-                        {row.accountRef ? ` · ${row.accountRef}` : ""}
-                        {row.simNumber ? ` · SIM ${row.simNumber}` : ""}
-                      </p>
-                    </div>
-                    <StatusBadge
-                      label={
-                        row.completionStatus === "incomplete"
-                          ? "Incomplete"
-                          : "Complete"
-                      }
-                      tone={
-                        row.completionStatus === "incomplete"
-                          ? "warning"
-                          : "success"
-                      }
-                    />
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <DataTable
+              columns={evidenceColumns}
+              data={evidenceRows}
+              getRowId={(row) => row.id}
+              emptyTitle="No clients found"
+              emptyDescription="Try another search, or there may be no rows for this metric."
+              page={evidencePage}
+              pageSize={EVIDENCE_PAGE_SIZE}
+              total={evidenceTotal}
+              onPageChange={setEvidencePage}
+            />
           )}
         </DialogContent>
       </Dialog>
