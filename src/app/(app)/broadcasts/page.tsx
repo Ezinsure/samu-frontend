@@ -36,6 +36,7 @@ import {
   type AudienceResolveResult,
   type BroadcastCampaign,
   type BroadcastDelivery,
+  type BroadcastEmailTemplate,
   type BroadcastMeta,
   type BroadcastPreview,
   type BroadcastSelectableUser,
@@ -106,6 +107,7 @@ export default function BroadcastsPage() {
   const [directory, setDirectory] = useState<BroadcastSelectableUser[]>([]);
 
   const [month, setMonth] = useState(currentMonth);
+  const [templateKey, setTemplateKey] = useState("monthly_coa_performance");
   const [subject, setSubject] = useState("");
   const [bodyTemplate, setBodyTemplate] = useState("");
   const [preset, setPreset] = useState<AudiencePresetKey>("active_coas");
@@ -118,6 +120,8 @@ export default function BroadcastsPage() {
   const [previewUserId, setPreviewUserId] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [sendConfirmOpen, setSendConfirmOpen] = useState(false);
+  const [pendingTemplate, setPendingTemplate] =
+    useState<BroadcastEmailTemplate | null>(null);
 
   const [campaigns, setCampaigns] = useState<BroadcastCampaign[]>([]);
   const [historyTotal, setHistoryTotal] = useState(0);
@@ -138,6 +142,39 @@ export default function BroadcastsPage() {
     () => meta?.audiencePresets.find((p) => p.key === preset),
     [meta, preset],
   );
+
+  const activeTemplate = useMemo(
+    () => meta?.templates.find((t) => t.key === templateKey),
+    [meta, templateKey],
+  );
+
+  function applyTemplate(template: BroadcastEmailTemplate) {
+    setTemplateKey(template.key);
+    setSubject(template.subject);
+    setBodyTemplate(template.body);
+    setPreset(template.suggestedAudience);
+    if (template.suggestedAudience !== "selected_users") {
+      setSelectedUserIds([]);
+    }
+    setPreview(null);
+    setPendingTemplate(null);
+  }
+
+  function requestTemplate(template: BroadcastEmailTemplate) {
+    if (template.key === templateKey) {
+      applyTemplate(template);
+      return;
+    }
+    const dirty =
+      (subject.trim() !== "" && subject !== (activeTemplate?.subject ?? "")) ||
+      (bodyTemplate.trim() !== "" &&
+        bodyTemplate !== (activeTemplate?.body ?? ""));
+    if (dirty) {
+      setPendingTemplate(template);
+      return;
+    }
+    applyTemplate(template);
+  }
 
   const audienceFilter: AudienceFilter = useMemo(
     () => ({
@@ -169,8 +206,15 @@ export default function BroadcastsPage() {
       ]);
       setMeta(metaData);
       setDirectory(users);
-      setSubject((prev) => prev || metaData.defaultSubject);
-      setBodyTemplate((prev) => prev || metaData.defaultBody);
+      const starter =
+        metaData.templates.find((t) => t.key === metaData.defaultTemplateKey) ??
+        metaData.templates[0];
+      if (starter) {
+        setTemplateKey(starter.key);
+        setSubject(starter.subject);
+        setBodyTemplate(starter.body);
+        setPreset(starter.suggestedAudience);
+      }
     } catch (err) {
       toast.error("Could not load broadcast tools", {
         description: err instanceof Error ? err.message : undefined,
@@ -333,6 +377,7 @@ export default function BroadcastsPage() {
       month,
       subject: subject.trim(),
       bodyTemplate: bodyTemplate.trim(),
+      templateKey,
       audienceFilter,
       previewUserId,
       sendNow: true,
@@ -374,6 +419,7 @@ export default function BroadcastsPage() {
         <div className="max-w-md space-y-0.5">
           <p className="font-medium leading-snug">{row.subject}</p>
           <p className="text-xs text-muted-foreground">
+            {row.templateLabel ?? row.templateKey} ·{" "}
             {audienceFilterLabel(row.audienceFilter, meta?.audiencePresets)} ·{" "}
             {row.month}
           </p>
@@ -515,10 +561,53 @@ export default function BroadcastsPage() {
               <div className="space-y-5">
                 <section className="space-y-4 rounded-[var(--radius-lg)] border border-border bg-surface p-5 shadow-[var(--samu-shadow-card)]">
                   <div>
+                    <h2 className="text-base font-semibold">Email template</h2>
+                    <p className="text-sm text-muted-foreground">
+                      Pick a starter template. Subject and body are filled for
+                      you — edit freely after selecting. More templates can be
+                      added later without changing this screen.
+                    </p>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {meta.templates.map((template) => {
+                      const selected = template.key === templateKey;
+                      return (
+                        <button
+                          key={template.key}
+                          type="button"
+                          onClick={() => requestTemplate(template)}
+                          className={cn(
+                            "rounded-[var(--radius-md)] border px-4 py-3 text-left transition",
+                            selected
+                              ? "border-primary-600 bg-primary-600/5 shadow-[var(--samu-shadow-card)]"
+                              : "border-border bg-background hover:border-primary-600/50",
+                          )}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="font-medium leading-snug">
+                              {template.label}
+                            </p>
+                            {selected ? (
+                              <span className="shrink-0 text-xs font-medium text-primary-700">
+                                Selected
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {template.description}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <section className="space-y-4 rounded-[var(--radius-lg)] border border-border bg-surface p-5 shadow-[var(--samu-shadow-card)]">
+                  <div>
                     <h2 className="text-base font-semibold">Audience</h2>
                     <p className="text-sm text-muted-foreground">
-                      Choose who should receive this broadcast. New presets can
-                      be added without changing the compose flow.
+                      Choose who should receive this broadcast. Templates
+                      suggest a default audience; you can change it anytime.
                     </p>
                   </div>
 
@@ -645,9 +734,12 @@ export default function BroadcastsPage() {
                   <div>
                     <h2 className="text-base font-semibold">Email draft</h2>
                     <p className="text-sm text-muted-foreground">
-                      Write the message exactly as you want it sent. Blank lines
-                      become paragraphs. Insert placeholders where personal
-                      data should appear.
+                      Based on{" "}
+                      <span className="font-medium text-foreground">
+                        {activeTemplate?.label ?? "selected template"}
+                      </span>
+                      . Edit freely — blank lines become paragraphs. Insert
+                      placeholders where personal data should appear.
                     </p>
                   </div>
 
@@ -884,7 +976,8 @@ export default function BroadcastsPage() {
               <div className="space-y-3">
                 <details className="rounded-md border border-border px-3 py-2 text-sm">
                   <summary className="cursor-pointer font-medium">
-                    Template used
+                    Template used ·{" "}
+                    {detailCampaign.templateLabel ?? detailCampaign.templateKey}
                   </summary>
                   <div className="mt-3 space-y-2">
                     <p>
@@ -918,6 +1011,50 @@ export default function BroadcastsPage() {
                   />
                 )}
               </div>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(pendingTemplate)}
+        onOpenChange={(open) => {
+          if (!open) setPendingTemplate(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          {pendingTemplate ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>Switch template?</DialogTitle>
+                <DialogDescription>
+                  Replace your current draft with{" "}
+                  <span className="font-medium text-foreground">
+                    {pendingTemplate.label}
+                  </span>
+                  ? Unsaved edits to the subject and body will be overwritten.
+                  Audience will switch to the template default (
+                  {meta?.audiencePresets.find(
+                    (p) => p.key === pendingTemplate.suggestedAudience,
+                  )?.label ?? pendingTemplate.suggestedAudience}
+                  ).
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setPendingTemplate(null)}
+                >
+                  Keep draft
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => applyTemplate(pendingTemplate)}
+                >
+                  Use template
+                </Button>
+              </DialogFooter>
             </>
           ) : null}
         </DialogContent>
