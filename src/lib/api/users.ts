@@ -24,6 +24,7 @@ export interface ManagedUser {
   agentId: string | null;
   agentName: string | null;
   lastLoginAt: string | null;
+  lastActiveAt: string | null;
   createdAt: string;
 }
 
