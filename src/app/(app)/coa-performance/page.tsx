@@ -24,14 +24,20 @@ import { useAuth } from "@/lib/auth/auth-context";
 import { evidenceTypeLabel } from "@/lib/api/coa-metrics";
 import {
   downloadAdminCoaReportCsv,
+  downloadAdminEvidenceCsv,
   getAdminCoaDetail,
   getAdminCoaMonthReport,
   getCoaClientDocUrl,
   getCoaEvidenceFileUrl,
+  listAdminEvidence,
   type AdminCoaDetail,
   type AdminCoaMonthReport,
   type AdminCoaReportRow,
+  type AdminEvidenceClientRow,
 } from "@/lib/api/coa-performance";
+
+type RosterSort = "name" | "overall" | "targets";
+type RosterFilter = "all" | "at_risk" | "incomplete_bk";
 
 const PAGE_SIZE = 20;
 
@@ -46,7 +52,8 @@ function clientDocEntries(
   if (!data) return [];
   const labels: Record<string, string> = {
     nationalIdDocument: "National ID",
-    clientSignedAgreement: "Agreement",
+    clientSignedAgreement: "SIM agreement",
+    routerContract: "Router contract",
   };
   const out: Array<{
     fieldKey: string;
@@ -138,6 +145,9 @@ export default function AdminCoaPerformancePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [districtFilter, setDistrictFilter] = useState("");
+  const [rosterSort, setRosterSort] = useState<RosterSort>("overall");
+  const [rosterFilter, setRosterFilter] = useState<RosterFilter>("all");
   const [page, setPage] = useState(1);
   const [detail, setDetail] = useState<AdminCoaDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -147,6 +157,15 @@ export default function AdminCoaPerformancePage() {
     originalName: string;
   } | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [evidenceOpen, setEvidenceOpen] = useState(false);
+  const [evidenceMetricKey, setEvidenceMetricKey] = useState<string | null>(
+    null,
+  );
+  const [evidenceRows, setEvidenceRows] = useState<AdminEvidenceClientRow[]>(
+    [],
+  );
+  const [evidenceLoading, setEvidenceLoading] = useState(false);
+  const [evidenceExporting, setEvidenceExporting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -182,11 +201,35 @@ export default function AdminCoaPerformancePage() {
     };
   }, [report]);
 
+  const districtOptions = useMemo(() => {
+    if (!report) return [];
+    return [
+      ...new Set(
+        report.rows
+          .map((row) => row.coa.workingDistrict?.trim())
+          .filter((d): d is string => Boolean(d)),
+      ),
+    ].sort((a, b) => a.localeCompare(b));
+  }, [report]);
+
   const filteredRows = useMemo(() => {
     if (!report) return [];
     const q = search.trim().toLowerCase();
-    if (!q) return report.rows;
-    return report.rows.filter((row) => {
+    let rows = report.rows.filter((row) => {
+      if (
+        districtFilter &&
+        (row.coa.workingDistrict ?? "") !== districtFilter
+      ) {
+        return false;
+      }
+      if (rosterFilter === "at_risk" && !(row.overallPercent < 40)) {
+        return false;
+      }
+      if (rosterFilter === "incomplete_bk") {
+        const bk = row.progress.find((p) => p.metric.key === "bk_accounts");
+        if (!bk || !(bk.incomplete && bk.incomplete > 0)) return false;
+      }
+      if (!q) return true;
       const haystack = [
         row.coa.name,
         row.coa.email,
@@ -196,7 +239,43 @@ export default function AdminCoaPerformancePage() {
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [report, search]);
+
+    rows = [...rows].sort((a, b) => {
+      if (rosterSort === "name") {
+        return a.coa.name.localeCompare(b.coa.name);
+      }
+      if (rosterSort === "targets") {
+        return b.metricsMet - a.metricsMet || b.overallPercent - a.overallPercent;
+      }
+      return b.overallPercent - a.overallPercent || a.coa.name.localeCompare(b.coa.name);
+    });
+    return rows;
+  }, [report, search, districtFilter, rosterFilter, rosterSort]);
+
+  const openEvidence = useCallback(
+    async (metricKey: string) => {
+      setEvidenceMetricKey(metricKey);
+      setEvidenceOpen(true);
+      setEvidenceLoading(true);
+      try {
+        const result = await listAdminEvidence({
+          month,
+          metricKey,
+          page: 1,
+          pageSize: 50,
+        });
+        setEvidenceRows(result.data);
+      } catch (err) {
+        toast.error("Could not load clients", {
+          description: err instanceof Error ? err.message : undefined,
+        });
+        setEvidenceRows([]);
+      } finally {
+        setEvidenceLoading(false);
+      }
+    },
+    [month],
+  );
 
   const pagedRows = useMemo(() => {
     const start = (page - 1) * PAGE_SIZE;
@@ -374,6 +453,63 @@ export default function AdminCoaPerformancePage() {
               }}
             />
           </div>
+          <div className="space-y-1.5">
+            <label className="text-sm text-foreground-secondary" htmlFor="district">
+              District
+            </label>
+            <select
+              id="district"
+              className="h-10 w-44 rounded-md border border-border bg-background px-3 text-sm"
+              value={districtFilter}
+              onChange={(e) => {
+                setDistrictFilter(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">All districts</option>
+              {districtOptions.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-sm text-foreground-secondary" htmlFor="roster-filter">
+              Filter
+            </label>
+            <select
+              id="roster-filter"
+              className="h-10 w-44 rounded-md border border-border bg-background px-3 text-sm"
+              value={rosterFilter}
+              onChange={(e) => {
+                setRosterFilter(e.target.value as RosterFilter);
+                setPage(1);
+              }}
+            >
+              <option value="all">All COAs</option>
+              <option value="at_risk">At risk (&lt;40%)</option>
+              <option value="incomplete_bk">Has incomplete BK</option>
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-sm text-foreground-secondary" htmlFor="roster-sort">
+              Sort by
+            </label>
+            <select
+              id="roster-sort"
+              className="h-10 w-44 rounded-md border border-border bg-background px-3 text-sm"
+              value={rosterSort}
+              onChange={(e) => {
+                setRosterSort(e.target.value as RosterSort);
+                setPage(1);
+              }}
+            >
+              <option value="overall">Overall %</option>
+              <option value="targets">Targets met</option>
+              <option value="name">Name</option>
+            </select>
+          </div>
           <Button type="button" onClick={() => void load()}>
             Refresh
           </Button>
@@ -451,16 +587,26 @@ export default function AdminCoaPerformancePage() {
                   <div key={item.metric.id} className="space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                       <span className="font-medium">{item.metric.label}</span>
-                      <span className="tabular-nums text-foreground-muted">
-                        {item.metric.key === "ezinsure_agents_applied"
-                          ? `${item.actual} logged · ${item.verified} verified / ${item.target}`
-                          : item.metric.key === "bk_accounts" &&
-                              item.incomplete > 0
-                            ? `${item.actual} complete · ${item.incomplete} incomplete / ${item.target}`
-                            : `${item.actual}/${item.target}`}
-                        {" · "}
-                        {item.coasMet}/{item.coaCount} COAs met
-                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="tabular-nums text-foreground-muted">
+                          {item.metric.key === "ezinsure_agents_applied"
+                            ? `${item.actual} logged · ${item.verified} verified / ${item.target}`
+                            : item.metric.key === "bk_accounts" &&
+                                item.incomplete > 0
+                              ? `${item.actual} complete · ${item.incomplete} incomplete / ${item.target}`
+                              : `${item.actual}/${item.target}`}
+                          {" · "}
+                          {item.coasMet}/{item.coaCount} COAs met
+                        </span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => void openEvidence(item.metric.key)}
+                        >
+                          View clients
+                        </Button>
+                      </div>
                     </div>
                     <div className="h-2 overflow-hidden rounded-full bg-muted">
                       <div
@@ -682,6 +828,103 @@ export default function AdminCoaPerformancePage() {
               </div>
             </>
           ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={evidenceOpen}
+        onOpenChange={(open) => {
+          setEvidenceOpen(open);
+          if (!open) {
+            setEvidenceMetricKey(null);
+            setEvidenceRows([]);
+          }
+        }}
+      >
+        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Logged clients</DialogTitle>
+            <DialogDescription>
+              {evidenceMetricKey
+                ? `${evidenceMetricKey.replaceAll("_", " ")} · ${month}`
+                : month}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={evidenceExporting || !evidenceMetricKey}
+              onClick={() => {
+                void (async () => {
+                  if (!evidenceMetricKey) return;
+                  setEvidenceExporting(true);
+                  try {
+                    await downloadAdminEvidenceCsv({
+                      month,
+                      metricKey: evidenceMetricKey,
+                    });
+                    toast.success("Evidence CSV downloaded");
+                  } catch (err) {
+                    toast.error("CSV export failed", {
+                      description:
+                        err instanceof Error ? err.message : undefined,
+                    });
+                  } finally {
+                    setEvidenceExporting(false);
+                  }
+                })();
+              }}
+            >
+              {evidenceExporting ? "Exporting…" : "Export CSV"}
+            </Button>
+          </div>
+          {evidenceLoading ? (
+            <div className="space-y-2">
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-16 w-full" />
+            </div>
+          ) : evidenceRows.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No client rows for this metric in {month}.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {evidenceRows.map((row) => (
+                <li
+                  key={row.id}
+                  className="rounded-md border border-border px-3 py-2 text-sm"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="font-medium">{row.fullName}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {row.coa.name}
+                        {row.coa.workingDistrict
+                          ? ` · ${row.coa.workingDistrict}`
+                          : ""}
+                        {row.accountRef ? ` · ${row.accountRef}` : ""}
+                        {row.simNumber ? ` · SIM ${row.simNumber}` : ""}
+                      </p>
+                    </div>
+                    <StatusBadge
+                      label={
+                        row.completionStatus === "incomplete"
+                          ? "Incomplete"
+                          : "Complete"
+                      }
+                      tone={
+                        row.completionStatus === "incomplete"
+                          ? "warning"
+                          : "success"
+                      }
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </DialogContent>
       </Dialog>
 
