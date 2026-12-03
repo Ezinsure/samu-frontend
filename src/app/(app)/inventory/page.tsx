@@ -44,6 +44,18 @@ const OVERVIEW_STATUSES: StockUnitStatus[] = [
   "sold",
 ];
 
+function typeDetailsForStatus(
+  overview: StockOverview,
+  status?: StockUnitStatus,
+) {
+  return overview.byType
+    .map((row) => ({
+      label: row.type.label,
+      value: status ? (row.byStatus[status] ?? 0) : row.total,
+    }))
+    .filter((row) => row.value > 0);
+}
+
 export default function InventoryPage() {
   const { user } = useAuth();
   const [types, setTypes] = useState<StockItemType[]>([]);
@@ -149,18 +161,23 @@ export default function InventoryPage() {
       ) : overviewLoading || !overview ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
           {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-24 w-full" />
+            <Skeleton key={i} className="h-36 w-full" />
           ))}
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
-          <StatSummaryCard label="Total units" value={overview.total} />
+          <StatSummaryCard
+            label="Total units"
+            value={overview.total.toLocaleString()}
+            details={typeDetailsForStatus(overview)}
+          />
           {OVERVIEW_STATUSES.map((status) => (
             <StatSummaryCard
               key={status}
               label={stockStatusLabel(status)}
-              value={overview.byStatus[status] ?? 0}
+              value={(overview.byStatus[status] ?? 0).toLocaleString()}
               tone={stockStatusTone(status)}
+              details={typeDetailsForStatus(overview, status)}
             />
           ))}
         </div>
