@@ -1222,6 +1222,92 @@ export function getStockDiscrepancies(): Promise<StockDiscrepancies> {
   return apiRequest<StockDiscrepancies>("/stock/reports/discrepancies");
 }
 
+export interface StockSaleRow {
+  id: string;
+  soldAt: string;
+  type: { id: string; key: string; label: string };
+  serial: string;
+  unitId: string;
+  attributes: Record<string, unknown> | null;
+  brand?: string;
+  model?: string;
+  attributeLabel?: string | null;
+  seller: {
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    workingDistrict?: string;
+  } | null;
+  client: {
+    id: string;
+    fullName: string;
+    phone?: string;
+    simNumber?: string;
+    variantKey?: string;
+    entryId: string;
+  } | null;
+  refType?: string;
+  refId?: string;
+  note?: string;
+}
+
+export interface StockSalesReport {
+  from: string;
+  to: string;
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  summary: {
+    total: number;
+    byType: Array<{ typeKey: string; typeLabel: string; count: number }>;
+    bySmartphoneModel: Array<{ model: string; count: number }>;
+  };
+  data: StockSaleRow[];
+}
+
+export function getStockSalesReport(query: {
+  from: string;
+  to: string;
+  typeKey?: string;
+  holderUserId?: string;
+  brand?: string;
+  model?: string;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<StockSalesReport> {
+  return apiRequest<StockSalesReport>("/stock/reports/sales", { query });
+}
+
+export async function downloadStockSalesCsv(query: {
+  from: string;
+  to: string;
+  typeKey?: string;
+  holderUserId?: string;
+  brand?: string;
+  model?: string;
+  search?: string;
+}): Promise<void> {
+  const url = new URL(`${API_BASE_URL}/api/v1/stock/reports/sales/export.csv`);
+  for (const [key, value] of Object.entries(query)) {
+    if (value === undefined || value === null || value === "") continue;
+    url.searchParams.set(key, String(value));
+  }
+  const res = await fetch(url.toString(), { credentials: "include" });
+  if (!res.ok) throw new Error(`Export failed (${res.status})`);
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = objectUrl;
+  a.download =
+    res.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ??
+    `stock-sales-${query.from}_to_${query.to}.csv`;
+  a.click();
+  URL.revokeObjectURL(objectUrl);
+}
+
 export async function downloadStockExportCsv(query: {
   kind: "units" | "by_holder" | "movements" | "intake_batches" | "catalog";
   typeKey?: string;
