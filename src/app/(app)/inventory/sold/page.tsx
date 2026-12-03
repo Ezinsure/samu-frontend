@@ -349,10 +349,7 @@ export default function InventorySoldPage() {
       )}
 
       <Sheet open={Boolean(selected)} onOpenChange={(open) => !open && setSelected(null)}>
-        <SheetContent
-          side="right"
-          className="w-[min(100%,440px)] overflow-y-auto"
-        >
+        <SheetContent side="right" className="overflow-y-auto">
           {selected ? (
             <>
               <SheetHeader>

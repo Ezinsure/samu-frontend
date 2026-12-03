@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CoapListTable } from "@/features/coap/coap-list-table";
 import { AssignDialog } from "@/features/inventory/assign-dialog";
+import { HoldersBrowserSheet } from "@/features/inventory/holders-browser-sheet";
 import { IntakeDialog } from "@/features/inventory/intake-dialog";
 import { InventorySubnav } from "@/features/inventory/inventory-subnav";
 import { buildUnitColumns } from "@/features/inventory/unit-columns";
@@ -36,6 +37,8 @@ import { useUserData } from "@/lib/hooks/use-user-data";
 import type { AppRole } from "@/types";
 
 const PAGE_SIZE = 20;
+/** Two rows on xl (3 cols) / three rows on md (2 cols). */
+const HOLDER_PREVIEW_LIMIT = 6;
 
 const OVERVIEW_STATUSES: StockUnitStatus[] = [
   "in_warehouse",
@@ -64,6 +67,7 @@ export default function InventoryPage() {
   const [overviewLoading, setOverviewLoading] = useState(true);
   const [intakeOpen, setIntakeOpen] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
+  const [holdersSheetOpen, setHoldersSheetOpen] = useState(false);
   const [holders, setHolders] = useState<StockHolderBreakdownRow[]>([]);
   const [listVersion, setListVersion] = useState(0);
 
@@ -231,50 +235,70 @@ export default function InventoryPage() {
 
       {holders.length > 0 ? (
         <div className="space-y-2">
-          <p className="text-sm font-medium">Stock by holder</p>
-          <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-            {holders.map((row) => (
-              <button
-                key={row.holder.id}
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm font-medium">Stock by holder</p>
+            {holders.length > HOLDER_PREVIEW_LIMIT ? (
+              <Button
                 type="button"
-                onClick={() =>
-                  setFilters({
-                    holderUserId:
-                      filters.holderUserId === row.holder.id
-                        ? "all"
-                        : row.holder.id,
-                  })
-                }
-                className={`rounded-[var(--radius-md)] border p-3 text-left transition-colors ${
-                  filters.holderUserId === row.holder.id
-                    ? "border-primary bg-primary/5"
-                    : "border-border hover:bg-muted/30"
-                }`}
+                variant="ghost"
+                size="sm"
+                className="h-auto px-2 py-1 text-sm text-primary"
+                onClick={() => setHoldersSheetOpen(true)}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-medium">{row.holder.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {roleLabelFor(row.holder.role as AppRole)}
-                      {row.holder.workingDistrict
-                        ? ` · ${row.holder.workingDistrict}`
-                        : ""}
+                See all ({holders.length})
+              </Button>
+            ) : null}
+          </div>
+          <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+            {[...holders]
+              .sort(
+                (a, b) =>
+                  b.total - a.total ||
+                  a.holder.name.localeCompare(b.holder.name),
+              )
+              .slice(0, HOLDER_PREVIEW_LIMIT)
+              .map((row) => (
+                <button
+                  key={row.holder.id}
+                  type="button"
+                  onClick={() =>
+                    setFilters({
+                      holderUserId:
+                        filters.holderUserId === row.holder.id
+                          ? "all"
+                          : row.holder.id,
+                    })
+                  }
+                  className={`rounded-[var(--radius-md)] border p-3 text-left transition-colors ${
+                    filters.holderUserId === row.holder.id
+                      ? "border-primary bg-primary/5"
+                      : "border-border hover:bg-muted/30"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-medium">{row.holder.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {roleLabelFor(row.holder.role as AppRole)}
+                        {row.holder.workingDistrict
+                          ? ` · ${row.holder.workingDistrict}`
+                          : ""}
+                      </p>
+                    </div>
+                    <p className="text-sm font-semibold tabular-nums">
+                      {row.total}
                     </p>
                   </div>
-                  <p className="text-sm font-semibold tabular-nums">
-                    {row.total}
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {(row.byStatus.with_holder ?? 0).toLocaleString()} on hand
+                    (accepted) ·{" "}
+                    {(row.byStatus.in_transit ?? 0).toLocaleString()} in transit
+                    {row.pendingAssignments > 0
+                      ? ` · ${row.pendingAssignments} pending handoff${row.pendingAssignments === 1 ? "" : "s"}`
+                      : ""}
                   </p>
-                </div>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  {(row.byStatus.with_holder ?? 0).toLocaleString()} on hand
-                  (accepted) ·{" "}
-                  {(row.byStatus.in_transit ?? 0).toLocaleString()} in transit
-                  {row.pendingAssignments > 0
-                    ? ` · ${row.pendingAssignments} pending handoff${row.pendingAssignments === 1 ? "" : "s"}`
-                    : ""}
-                </p>
-              </button>
-            ))}
+                </button>
+              ))}
           </div>
         </div>
       ) : null}
@@ -333,6 +357,18 @@ export default function InventoryPage() {
           filters.typeKey !== "all" ? filters.typeKey : undefined
         }
         onCompleted={refreshAll}
+      />
+
+      <HoldersBrowserSheet
+        open={holdersSheetOpen}
+        onOpenChange={setHoldersSheetOpen}
+        holders={holders}
+        selectedHolderId={
+          filters.holderUserId !== "all" ? filters.holderUserId : undefined
+        }
+        onSelectHolder={(holderId) =>
+          setFilters({ holderUserId: holderId ?? "all" })
+        }
       />
     </div>
   );
