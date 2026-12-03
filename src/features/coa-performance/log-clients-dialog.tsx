@@ -66,7 +66,7 @@ const FIELD_LABELS: Record<ClientFormField, string> = {
   email: "Email",
   nidNumber: "National ID",
   accountRef: "Bank account number",
-  simNumber: "4G SIM number",
+  simNumber: "4G SIM serial",
 };
 
 interface LogClientsDialogProps {
