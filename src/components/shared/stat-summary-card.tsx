@@ -12,9 +12,16 @@ const toneSurface: Record<StatusTone, string> = {
   inactive: "border-border bg-muted/40 text-foreground-muted",
 };
 
+export type StatSummaryDetail = {
+  label: string;
+  value: ReactNode;
+};
+
 interface StatSummaryCardProps {
   label: string;
   value: ReactNode;
+  /** Optional type/composition lines under the headline number. */
+  details?: StatSummaryDetail[];
   /** When set, tints the whole card with the status color. */
   tone?: StatusTone;
   className?: string;
@@ -28,18 +35,19 @@ interface StatSummaryCardProps {
 export function StatSummaryCard({
   label,
   value,
+  details,
   tone = "neutral",
   className,
 }: StatSummaryCardProps) {
+  const detailRows = details?.filter((d) => {
+    if (typeof d.value === "number") return d.value > 0;
+    if (typeof d.value === "string") return d.value.trim().length > 0;
+    return d.value != null;
+  });
+
   return (
-    <Card
-      className={cn(
-        "shadow-none",
-        toneSurface[tone],
-        className,
-      )}
-    >
-      <CardContent className="flex flex-col gap-2 p-4 sm:p-5">
+    <Card className={cn("shadow-none", toneSurface[tone], className)}>
+      <CardContent className="flex h-full flex-col gap-2 p-4 sm:p-5">
         <p
           className={cn(
             "text-xs font-medium uppercase tracking-wide",
@@ -53,6 +61,32 @@ export function StatSummaryCard({
         <p className="text-2xl font-semibold tabular-nums text-foreground">
           {value}
         </p>
+        {detailRows && detailRows.length > 0 ? (
+          <ul className="mt-auto space-y-1 border-t border-current/10 pt-2">
+            {detailRows.map((row) => (
+              <li
+                key={row.label}
+                className="flex items-baseline justify-between gap-2 text-xs"
+              >
+                <span
+                  className={cn(
+                    "truncate",
+                    tone === "neutral" || tone === "inactive"
+                      ? "text-muted-foreground"
+                      : "opacity-80",
+                  )}
+                >
+                  {row.label}
+                </span>
+                <span className="shrink-0 tabular-nums font-medium text-foreground">
+                  {typeof row.value === "number"
+                    ? row.value.toLocaleString()
+                    : row.value}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </CardContent>
     </Card>
   );
