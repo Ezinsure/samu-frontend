@@ -42,8 +42,9 @@ const SheetContent = React.forwardRef<
         "fixed z-50 gap-4 bg-surface p-6 shadow-[var(--samu-shadow-dropdown)] transition-transform duration-200",
         side === "left" &&
           "inset-y-0 left-0 h-full w-[min(100%,288px)] border-r border-border",
+        // Mobile: full width · tablet: standard drawer · laptop+: half viewport
         side === "right" &&
-          "inset-y-0 right-0 h-full w-[min(100%,400px)] border-l border-border",
+          "inset-y-0 right-0 flex h-full w-full flex-col border-l border-border sm:w-[min(100%,28rem)] lg:w-1/2",
         side === "top" && "inset-x-0 top-0 border-b border-border",
         side === "bottom" && "inset-x-0 bottom-0 border-t border-border",
         className,

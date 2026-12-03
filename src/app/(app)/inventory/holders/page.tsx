@@ -388,10 +388,7 @@ export default function InventoryHoldersPage() {
           }
         }}
       >
-        <SheetContent
-          side="right"
-          className="flex w-[min(100%,520px)] flex-col overflow-y-auto"
-        >
+        <SheetContent side="right" className="overflow-y-auto">
           {selected ? (
             <>
               <SheetHeader>
