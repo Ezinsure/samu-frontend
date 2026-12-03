@@ -528,7 +528,12 @@ export default function AdminCoaPerformancePage() {
           <div className="min-w-0">
             <p className="font-medium">{row.fullName}</p>
             <p className="text-xs text-muted-foreground">
-              {[row.phone, row.email, row.accountRef, row.simNumber]
+              {[
+                row.phone,
+                row.email,
+                row.accountRef,
+                row.simNumber ? `SIM ${row.simNumber}` : null,
+              ]
                 .filter(Boolean)
                 .join(" · ") || "—"}
             </p>
