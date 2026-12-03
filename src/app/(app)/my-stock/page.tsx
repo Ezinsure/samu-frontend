@@ -31,6 +31,18 @@ import { useUserData } from "@/lib/hooks/use-user-data";
 
 const PAGE_SIZE = 20;
 
+function typeDetailsForStatus(
+  overview: StockOverview,
+  status?: StockUnitStatus,
+) {
+  return overview.byType
+    .map((row) => ({
+      label: row.type.label,
+      value: status ? (row.byStatus[status] ?? 0) : row.total,
+    }))
+    .filter((row) => row.value > 0);
+}
+
 export default function MyStockPage() {
   const { user } = useAuth();
   const [overview, setOverview] = useState<StockOverview | null>(null);
@@ -106,7 +118,7 @@ export default function MyStockPage() {
       ) : metaLoading || !overview ? (
         <div className="grid gap-3 sm:grid-cols-3">
           {Array.from({ length: 3 }).map((_, i) => (
-            <Skeleton key={i} className="h-24 w-full" />
+            <Skeleton key={i} className="h-36 w-full" />
           ))}
         </div>
       ) : (
@@ -136,7 +148,8 @@ export default function MyStockPage() {
           <div className="grid gap-3 sm:grid-cols-3">
             <StatSummaryCard
               label={isAdmin ? "Usable stock" : "On hand"}
-              value={overview.total}
+              value={overview.total.toLocaleString()}
+              details={typeDetailsForStatus(overview)}
             />
             {(
               (isAdmin
@@ -150,8 +163,9 @@ export default function MyStockPage() {
                     ? "Accepted"
                     : stockStatusLabel(status)
                 }
-                value={overview.byStatus[status] ?? 0}
+                value={(overview.byStatus[status] ?? 0).toLocaleString()}
                 tone={stockStatusTone(status)}
+                details={typeDetailsForStatus(overview, status)}
               />
             ))}
           </div>
