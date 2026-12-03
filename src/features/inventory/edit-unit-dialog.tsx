@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { AttributeFields } from "@/features/inventory/attribute-fields";
 import {
   STOCK_UNIT_EDIT_REASON_OPTIONS,
   updateStockUnit,
@@ -184,48 +185,17 @@ export function EditUnitDialog({
             />
           </FormField>
 
-          {attrFields.map((field) => (
-            <FormField
-              key={field.key}
-              label={field.label}
-              htmlFor={`edit-attr-${field.key}`}
-              required={field.required}
-            >
-              {field.type === "select" && field.options?.length ? (
-                <Select
-                  value={attributes[field.key] || undefined}
-                  onValueChange={(value) =>
-                    setAttributes((prev) => ({ ...prev, [field.key]: value }))
-                  }
-                  disabled={!canEditMetadata || saving}
-                >
-                  <SelectTrigger id={`edit-attr-${field.key}`}>
-                    <SelectValue placeholder={field.placeholder ?? "Select"} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {field.options.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : (
-                <Input
-                  id={`edit-attr-${field.key}`}
-                  value={attributes[field.key] ?? ""}
-                  onChange={(e) =>
-                    setAttributes((prev) => ({
-                      ...prev,
-                      [field.key]: e.target.value,
-                    }))
-                  }
-                  placeholder={field.placeholder}
-                  disabled={!canEditMetadata || saving}
-                />
-              )}
-            </FormField>
-          ))}
+          {attrFields.length > 0 ? (
+            <AttributeFields
+              fields={attrFields}
+              values={attributes}
+              onChange={(key, value) =>
+                setAttributes((prev) => ({ ...prev, [key]: value }))
+              }
+              disabled={!canEditMetadata || saving}
+              idPrefix="edit-attr"
+            />
+          ) : null}
 
           <FormField label="Condition" htmlFor="edit-condition">
             <Input
