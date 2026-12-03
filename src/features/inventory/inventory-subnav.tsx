@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 const LINKS: Array<{ href: string; label: string; match: "exact" | "prefix" }> =
   [
     { href: "/inventory", label: "Stock", match: "exact" },
+    { href: "/inventory/sold", label: "Sold", match: "prefix" },
+    { href: "/inventory/holders", label: "Holders", match: "prefix" },
     { href: "/inventory/assignments", label: "Assignments", match: "prefix" },
     { href: "/inventory/returns", label: "Returns", match: "prefix" },
     { href: "/inventory/faulty", label: "Faulty queue", match: "prefix" },
