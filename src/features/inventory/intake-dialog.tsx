@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { AttributeFields } from "@/features/inventory/attribute-fields";
 import {
   intakeStockUnits,
   isQuantityTrackedType,
@@ -358,24 +359,14 @@ export function IntakeDialog({
                   </FormField>
 
                   {attrFields.length > 0 ? (
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      {attrFields.map((field) => (
-                        <FormField
-                          key={field.key}
-                          label={field.label}
-                          required={field.required}
-                        >
-                          <Input
-                            value={line.attributes[field.key] ?? ""}
-                            onChange={(e) =>
-                              setAttribute(line.id, field.key, e.target.value)
-                            }
-                            placeholder={field.placeholder}
-                            required={field.required}
-                          />
-                        </FormField>
-                      ))}
-                    </div>
+                    <AttributeFields
+                      fields={attrFields}
+                      values={line.attributes}
+                      onChange={(key, value) =>
+                        setAttribute(line.id, key, value)
+                      }
+                      idPrefix={`intake-${line.id}`}
+                    />
                   ) : null}
 
                   {qtyTracked ? (
