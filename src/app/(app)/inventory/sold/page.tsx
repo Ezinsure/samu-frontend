@@ -36,20 +36,12 @@ import {
   type StockSalesReport,
 } from "@/lib/api/stock";
 import { useAuth } from "@/lib/auth/auth-context";
+import { currentMonthDateRange } from "@/lib/format/date-range";
 import { filterValue, useListFilters } from "@/lib/hooks/use-list-filters";
 import type { AppRole } from "@/types";
 
 const PAGE_SIZE = 25;
-
-function isoToday() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function isoDaysAgo(days: number) {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() - days);
-  return d.toISOString().slice(0, 10);
-}
+const MONTH_TO_DATE = currentMonthDateRange();
 
 function formatSoldAt(iso: string) {
   try {
@@ -76,8 +68,8 @@ export default function InventorySoldPage() {
     search: "",
     typeKey: "all",
     holderUserId: "all",
-    from: isoDaysAgo(30),
-    to: isoToday(),
+    from: MONTH_TO_DATE.from,
+    to: MONTH_TO_DATE.to,
   });
 
   const loadMeta = useCallback(async () => {
