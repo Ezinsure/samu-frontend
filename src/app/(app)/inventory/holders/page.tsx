@@ -67,7 +67,7 @@ export default function InventoryHoldersPage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
 
-  const { filters, applied, key, setFilters } = useListFilters({
+  const { filters, applied, key, setFilters, setPage } = useListFilters({
     search: "",
     role: "all",
     district: "all",
@@ -178,6 +178,11 @@ export default function InventoryHoldersPage() {
       return hay.includes(q);
     });
   }, [rows, applied, key]);
+
+  const pageRows = useMemo(() => {
+    const start = (applied.page - 1) * PAGE_SIZE;
+    return filtered.slice(start, start + PAGE_SIZE);
+  }, [filtered, applied.page]);
 
   const typeKeys = useMemo(() => {
     const map = new Map<string, string>();
@@ -369,13 +374,14 @@ export default function InventoryHoldersPage() {
       ) : (
         <DataTable
           columns={columns}
-          data={filtered}
+          data={pageRows}
           getRowId={(row) => row.holder.id}
           emptyTitle="No holders found"
           emptyDescription="Active TC and COA accounts will appear here."
-          page={1}
-          pageSize={Math.max(filtered.length, 1)}
+          page={applied.page}
+          pageSize={PAGE_SIZE}
           total={filtered.length}
+          onPageChange={setPage}
         />
       )}
 
