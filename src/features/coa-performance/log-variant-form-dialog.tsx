@@ -39,6 +39,7 @@ function stockTypeForField(
   // SIMs are quantity-tracked: free-text serial (consumed from holder balance).
   if (fieldKey === "simNumber" || fieldKey === "fourGNumber") return null;
   if (fieldKey === "routerSerial") return "router";
+  if (fieldKey === "smartphoneSerial") return "smartphone";
   return null;
 }
 
