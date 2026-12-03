@@ -200,7 +200,44 @@ export interface StockHolderBreakdownRow {
   };
   total: number;
   byStatus: Record<string, number>;
+  byType?: Array<{
+    typeKey: string;
+    typeLabel: string;
+    trackingMode: StockTrackingMode;
+    withHolder: number;
+    inTransit: number;
+  }>;
   pendingAssignments: number;
+}
+
+export interface HolderUnitRow {
+  id: string;
+  serial: string;
+  status: StockUnitStatus;
+  type: { id: string; key: string; label: string };
+  attributes: Record<string, unknown> | null;
+  brand?: string;
+  model?: string;
+  attributeLabel?: string | null;
+  heldSince: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HolderUnitsResult {
+  holder: {
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    workingDistrict?: string;
+    status: string;
+  };
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  data: HolderUnitRow[];
 }
 
 export interface StockTransferItem {
@@ -828,6 +865,21 @@ export function getAssignableHolders(): Promise<StockAssignableHolder[]> {
 
 export function getHolderBreakdown(): Promise<StockHolderBreakdownRow[]> {
   return apiRequest<StockHolderBreakdownRow[]>("/stock/holders/breakdown");
+}
+
+export function getHolderUnits(
+  userId: string,
+  query?: {
+    status?: "with_holder" | "in_transit" | "all_unsold";
+    typeKey?: string;
+    search?: string;
+    page?: number;
+    pageSize?: number;
+  },
+): Promise<HolderUnitsResult> {
+  return apiRequest<HolderUnitsResult>(`/stock/holders/${userId}/units`, {
+    query,
+  });
 }
 
 export function previewStockAssignment(input: {
