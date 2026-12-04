@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type { DataTableColumn } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -92,9 +93,12 @@ export function buildUserColumns(
       header: "User",
       cell: (row) => (
         <div className="flex items-center gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-50 text-xs font-semibold text-primary-700">
-            {row.avatarInitials ?? row.name.slice(0, 2).toUpperCase()}
-          </span>
+          <UserAvatar
+            name={row.name}
+            avatarUrl={row.avatarUrl}
+            avatarInitials={row.avatarInitials}
+            className="h-9 w-9"
+          />
           <div className="min-w-0">
             <p className="truncate font-medium">
               {row.name}
@@ -126,21 +130,32 @@ export function buildUserColumns(
       ),
     },
     {
+      id: "district",
+      header: "District",
+      cell: (row) => (
+        <span className="text-sm text-foreground-secondary">
+          {row.workingDistrict?.trim() || "—"}
+        </span>
+      ),
+    },
+    {
       id: "agent",
       header: "Linked agent",
       cell: (row) => row.agentName ?? "—",
     },
     {
-      id: "lastLogin",
-      header: "Last sign-in",
-      cell: (row) =>
-        row.lastLoginAt ? (
-          <span title={format(new Date(row.lastLoginAt), "dd MMM yyyy HH:mm")}>
-            {formatDistanceToNow(new Date(row.lastLoginAt), { addSuffix: true })}
+      id: "lastActive",
+      header: "Last active",
+      cell: (row) => {
+        const at = row.lastActiveAt ?? row.lastLoginAt;
+        return at ? (
+          <span title={format(new Date(at), "dd MMM yyyy HH:mm")}>
+            {formatDistanceToNow(new Date(at), { addSuffix: true })}
           </span>
         ) : (
           <span className="text-foreground-secondary">Never</span>
-        ),
+        );
+      },
     },
     {
       id: "actions",

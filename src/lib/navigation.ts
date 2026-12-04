@@ -23,10 +23,15 @@ import {
   Handshake,
   ShoppingBag,
   MessageCircleHeart,
+  MessageCircle,
   Layers,
   ClipboardList,
   Link2,
   HeadphonesIcon,
+  SlidersHorizontal,
+  Package,
+  PackageCheck,
+  ShieldCheck,
 } from "lucide-react";
 import type { AppRole } from "@/types";
 
@@ -40,6 +45,11 @@ export interface NavItem {
   roles?: AppRole[];
   /** When true, shown but not navigable (phase not ready). */
   locked?: boolean;
+  /**
+   * When set with `locked`, only these roles see the lock.
+   * Omit to lock for every role that can see the item.
+   */
+  lockedForRoles?: AppRole[];
   lockedReason?: string;
 }
 
@@ -47,6 +57,23 @@ export interface NavGroup {
   id: string;
   label: string;
   items: NavItem[];
+  /** When true, the section header can toggle its items. */
+  collapsible?: boolean;
+  /** Initial collapsed state when `collapsible` is true. Defaults to expanded. */
+  defaultCollapsed?: boolean;
+}
+
+const LAUNCH_LOCK = "Opening after COA launch — contact admin if needed";
+
+function effectiveNavRole(role: AppRole): AppRole {
+  return role === "OPERATIONS_MANAGER" || role === "MD_VIEWER" ? "ADMIN" : role;
+}
+
+/** Whether a nav item is locked for the given viewer role. */
+export function isNavItemLocked(item: NavItem, role: AppRole): boolean {
+  if (!item.locked) return false;
+  if (!item.lockedForRoles?.length) return true;
+  return item.lockedForRoles.includes(effectiveNavRole(role));
 }
 
 const HOME: NavItem[] = [
@@ -62,25 +89,50 @@ const MY_WORK: NavItem[] = [
     title: "Leads",
     href: "/leads",
     icon: UserPlus,
-    roles: ["ADMIN", "TERRITORY_COORDINATOR"],
+    roles: [
+      "ADMIN",
+      "OPERATIONS_MANAGER",
+      "TERRITORY_COORDINATOR",
+      "COMMUNITY_OPPORTUNITY_ASSOCIATE",
+    ],
   },
   {
     title: "Activities",
     href: "/activities",
     icon: ClipboardList,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
+    locked: true,
+    lockedForRoles: ["ADMIN"],
+    lockedReason: LAUNCH_LOCK,
   },
   {
-    title: "Field work log",
-    href: "/field-work",
+    title: "Performance",
+    href: "/performance",
     icon: ClipboardList,
-    roles: ["COMMUNITY_OPPORTUNITY_ASSOCIATE", "ADMIN"],
+    roles: [
+      "COMMUNITY_OPPORTUNITY_ASSOCIATE",
+      "ADMIN",
+      "OPERATIONS_MANAGER",
+    ],
+  },
+  {
+    title: "My stock",
+    href: "/my-stock",
+    icon: PackageCheck,
+    roles: [
+      "COMMUNITY_OPPORTUNITY_ASSOCIATE",
+      "TERRITORY_COORDINATOR",
+      "ADMIN",
+    ],
   },
   {
     title: "Onboarding",
     href: "/onboarding",
     icon: Handshake,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
+    locked: true,
+    lockedForRoles: ["ADMIN"],
+    lockedReason: LAUNCH_LOCK,
   },
   {
     title: "Sales",
@@ -89,10 +141,18 @@ const MY_WORK: NavItem[] = [
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
   },
   {
+    title: "App feedback",
+    href: "/app-feedback",
+    icon: MessageCircle,
+  },
+  {
     title: "Feedback",
     href: "/feedback",
     icon: MessageCircleHeart,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
+    locked: true,
+    lockedForRoles: ["ADMIN"],
+    lockedReason: LAUNCH_LOCK,
   },
 ];
 
@@ -102,6 +162,9 @@ const SERVICES: NavItem[] = [
     href: "/services",
     icon: Layers,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
+    locked: true,
+    lockedForRoles: ["ADMIN"],
+    lockedReason: LAUNCH_LOCK,
   },
 ];
 
@@ -123,24 +186,34 @@ const NETWORK: NavItem[] = [
     href: "/territories",
     icon: MapPinned,
     roles: ["ADMIN"],
+    locked: true,
+    lockedReason: LAUNCH_LOCK,
   },
   {
     title: "Field visits",
     href: "/visits",
     icon: ClipboardCheck,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
+    locked: true,
+    lockedForRoles: ["ADMIN"],
+    lockedReason: LAUNCH_LOCK,
   },
   {
     title: "Support log",
     href: "/support",
     icon: HeadphonesIcon,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
+    locked: true,
+    lockedForRoles: ["ADMIN"],
+    lockedReason: LAUNCH_LOCK,
   },
   {
     title: "Fraud review",
     href: "/fraud",
     icon: AlertTriangle,
     roles: ["ADMIN"],
+    locked: true,
+    lockedReason: LAUNCH_LOCK,
   },
 ];
 
@@ -158,6 +231,9 @@ const LEGACY_FIELD: NavItem[] = [
     href: "/training",
     icon: GraduationCap,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
+    locked: true,
+    lockedForRoles: ["ADMIN"],
+    lockedReason: LAUNCH_LOCK,
   },
   {
     title: "Meetings",
@@ -183,6 +259,8 @@ const INSIGHTS: NavItem[] = [
     href: "/analytics",
     icon: LineChart,
     roles: ["ADMIN"],
+    locked: true,
+    lockedReason: LAUNCH_LOCK,
   },
   {
     title: "COA performance",
@@ -191,37 +269,69 @@ const INSIGHTS: NavItem[] = [
     roles: ["ADMIN"],
   },
   {
+    title: "COA metrics",
+    href: "/coa-metrics",
+    icon: SlidersHorizontal,
+    roles: ["ADMIN"],
+  },
+  {
+    title: "Ezinsure applicants",
+    href: "/partners/ezinsure",
+    icon: ShieldCheck,
+    roles: ["ADMIN"],
+  },
+  {
     title: "Visit coverage",
     href: "/visit-coverage",
     icon: ClipboardCheck,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
+    locked: true,
+    lockedForRoles: ["ADMIN"],
+    lockedReason: LAUNCH_LOCK,
   },
   {
     title: "Maps",
     href: "/maps",
     icon: Map,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
+    locked: true,
+    lockedForRoles: ["ADMIN"],
+    lockedReason: LAUNCH_LOCK,
   },
   {
     title: "Monthly reports",
     href: "/monthly-reports",
     icon: FileBarChart,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
+    locked: true,
+    lockedForRoles: ["ADMIN"],
+    lockedReason: LAUNCH_LOCK,
   },
   {
     title: "Scorecards",
     href: "/scorecards",
     icon: Award,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
+    locked: true,
+    lockedForRoles: ["ADMIN"],
+    lockedReason: LAUNCH_LOCK,
   },
 ];
 
 const ADMIN: NavItem[] = [
   {
+    title: "Broadcasts",
+    href: "/broadcasts",
+    icon: Megaphone,
+    roles: ["ADMIN", "OPERATIONS_MANAGER"],
+  },
+  {
     title: "Messaging",
     href: "/messaging",
     icon: MessageSquare,
     roles: ["ADMIN"],
+    locked: true,
+    lockedReason: LAUNCH_LOCK,
   },
   {
     title: "Reports & exports",
@@ -248,11 +358,48 @@ const ADMIN: NavItem[] = [
     href: "/audit",
     icon: ScrollText,
     roles: ["ADMIN"],
+    locked: true,
+    lockedReason: LAUNCH_LOCK,
   },
   {
     title: "Design system",
     href: "/design-system",
     icon: Palette,
+    roles: ["ADMIN"],
+    locked: true,
+    lockedReason: LAUNCH_LOCK,
+  },
+];
+
+const INVENTORY: NavItem[] = [
+  {
+    title: "Stock",
+    href: "/inventory",
+    icon: Package,
+    roles: ["ADMIN"],
+  },
+  {
+    title: "Assignments",
+    href: "/inventory/assignments",
+    icon: PackageCheck,
+    roles: ["ADMIN"],
+  },
+  {
+    title: "Returns",
+    href: "/inventory/returns",
+    icon: PackageCheck,
+    roles: ["ADMIN"],
+  },
+  {
+    title: "Faulty queue",
+    href: "/inventory/faulty",
+    icon: AlertTriangle,
+    roles: ["ADMIN"],
+  },
+  {
+    title: "Reports",
+    href: "/inventory/reports",
+    icon: FileBarChart,
     roles: ["ADMIN"],
   },
 ];
@@ -264,11 +411,25 @@ export const NAV_GROUPS: NavGroup[] = [
   { id: "network", label: "Network", items: NETWORK },
   { id: "field", label: "Field archive", items: LEGACY_FIELD },
   { id: "insights", label: "Insights", items: INSIGHTS },
+  { id: "inventory", label: "Inventory", items: INVENTORY },
   { id: "admin", label: "Admin", items: ADMIN },
 ];
 
 /** Flat list for access checks / legacy callers */
 export const MAIN_NAV: NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
+
+/** Prefer the longest matching href so /inventory/reports doesn't also light up /inventory. */
+export function isNavHrefActive(pathname: string, href: string): boolean {
+  if (!(pathname === href || pathname.startsWith(`${href}/`))) return false;
+  const longerMatch = MAIN_NAV.some(
+    (other) =>
+      other.href !== href &&
+      other.href.length > href.length &&
+      (other.href === pathname || pathname.startsWith(`${other.href}/`)) &&
+      (other.href.startsWith(`${href}/`) || href === "/"),
+  );
+  return !longerMatch;
+}
 
 function filterItems(items: NavItem[], role: AppRole): NavItem[] {
   return items.filter((item) => !item.roles || item.roles.includes(role));
@@ -288,19 +449,58 @@ export function getNavGroupsForRole(role: AppRole): NavGroup[] {
             locked: true,
             lockedReason: "Agent portal is not enabled yet",
           },
+          {
+            title: "App feedback",
+            href: "/app-feedback",
+            icon: MessageCircle,
+          },
         ],
       },
     ];
   }
 
-  // Soft-removed roles: give Admin-equivalent nav so leftover accounts still work.
-  const effectiveRole: AppRole =
-    role === "OPERATIONS_MANAGER" || role === "MD_VIEWER" ? "ADMIN" : role;
+  const effectiveRole = effectiveNavRole(role);
 
-  return NAV_GROUPS.map((group) => ({
+  const visibleGroups = NAV_GROUPS.map((group) => ({
     ...group,
     items: filterItems(group.items, effectiveRole),
   })).filter((group) => group.items.length > 0);
+
+  // Admin (and admin-equivalent roles): keep available pages in their sections
+  // and gather everything locked into a dedicated Coming soon section.
+  if (effectiveRole !== "ADMIN") {
+    return visibleGroups;
+  }
+
+  const comingSoonItems: NavItem[] = [];
+  const availableGroups = visibleGroups
+    .map((group) => {
+      const available: NavItem[] = [];
+      for (const item of group.items) {
+        if (isNavItemLocked(item, role)) {
+          comingSoonItems.push(item);
+        } else {
+          available.push(item);
+        }
+      }
+      return { ...group, items: available };
+    })
+    .filter((group) => group.items.length > 0);
+
+  if (comingSoonItems.length === 0) {
+    return availableGroups;
+  }
+
+  return [
+    ...availableGroups,
+    {
+      id: "coming-soon",
+      label: "Coming soon",
+      collapsible: true,
+      defaultCollapsed: true,
+      items: comingSoonItems,
+    },
+  ];
 }
 
 export function getNavForRole(role: AppRole): NavItem[] {
@@ -308,7 +508,9 @@ export function getNavForRole(role: AppRole): NavItem[] {
 }
 
 export function findNavItem(pathname: string): NavItem | undefined {
-  return MAIN_NAV.find(
+  const matches = MAIN_NAV.filter(
     (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
   );
+  if (matches.length === 0) return undefined;
+  return matches.sort((a, b) => b.href.length - a.href.length)[0];
 }

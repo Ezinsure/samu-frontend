@@ -1,0 +1,1409 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
+import { PageHeader } from "@/components/shared/page-header";
+import { PermissionDenied } from "@/components/shared/permission-denied";
+import { StatusBadge, type StatusTone } from "@/components/shared/status-badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  audienceFilterLabel,
+  canManageBroadcasts,
+  type BroadcastPeriodType,
+  createBroadcast,
+  getBroadcastMeta,
+  listBroadcastDeliveries,
+  listBroadcastUsers,
+  listBroadcasts,
+  previewBroadcast,
+  resolveBroadcastAudience,
+  type AudienceFilter,
+  type AudiencePresetKey,
+  type AudienceResolveResult,
+  type BroadcastCampaign,
+  type BroadcastDelivery,
+  type BroadcastEmailTemplate,
+  type BroadcastMeta,
+  type BroadcastPreview,
+  type BroadcastSelectableUser,
+} from "@/lib/api/broadcasts";
+import { useAuth } from "@/lib/auth/auth-context";
+import { cn } from "@/lib/utils";
+
+const HISTORY_PAGE_SIZE = 15;
+const DELIVERY_PAGE_SIZE = 20;
+
+const selectClass =
+  "h-10 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary-600";
+
+function currentMonth(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** Closed/reporting month — typical default when sending a monthly performance email. */
+function previousMonth(): string {
+  const now = new Date();
+  const d = new Date(Date.UTC(now.getFullYear(), now.getMonth() - 1, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+function currentIsoWeek(): string {
+  const now = new Date();
+  const target = new Date(
+    Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()),
+  );
+  const day = target.getUTCDay() || 7;
+  target.setUTCDate(target.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(target.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(
+    ((target.getTime() - yearStart.getTime()) / 86400000 + 1) / 7,
+  );
+  return `${target.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+
+function formatMonthLabel(value: string): string {
+  const [yRaw, mRaw] = value.split("-");
+  if (!yRaw || !mRaw) return value;
+  const d = new Date(Date.UTC(Number(yRaw), Number(mRaw) - 1, 1));
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleString(undefined, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function formatWeekLabel(value: string): string {
+  const match = /^(\d{4})-W(\d{2})$/.exec(value);
+  if (!match) return value;
+  return `ISO week ${Number(match[2])} · ${match[1]}`;
+}
+
+function defaultMonthForTemplate(template: BroadcastEmailTemplate): string {
+  return template.category === "general" ? currentMonth() : previousMonth();
+}
+
+function defaultPeriodTypeForTemplate(
+  template: BroadcastEmailTemplate,
+): "month" | "week" {
+  return template.key === "weekly_performance_reminder" ? "week" : "month";
+}
+
+function campaignStatusTone(status: BroadcastCampaign["status"]): StatusTone {
+  switch (status) {
+    case "completed":
+      return "success";
+    case "failed":
+    case "cancelled":
+      return "danger";
+    case "processing":
+    case "queued":
+      return "info";
+    default:
+      return "neutral";
+  }
+}
+
+function deliveryStatusTone(status: string): StatusTone {
+  switch (status) {
+    case "sent":
+      return "success";
+    case "failed":
+      return "danger";
+    case "skipped":
+      return "warning";
+    case "sending":
+    case "pending":
+      return "info";
+    default:
+      return "neutral";
+  }
+}
+
+function insertAtCursor(
+  value: string,
+  start: number,
+  end: number,
+  insert: string,
+) {
+  return {
+    next: `${value.slice(0, start)}${insert}${value.slice(end)}`,
+    caret: start + insert.length,
+  };
+}
+
+export default function BroadcastsPage() {
+  const { user } = useAuth();
+  const canManage = canManageBroadcasts(user);
+
+  const [tab, setTab] = useState("compose");
+  const [meta, setMeta] = useState<BroadcastMeta | null>(null);
+  const [directory, setDirectory] = useState<BroadcastSelectableUser[]>([]);
+
+  const [periodType, setPeriodType] =
+    useState<BroadcastPeriodType>("month");
+  const [month, setMonth] = useState(previousMonth);
+  const [week, setWeek] = useState(currentIsoWeek);
+  const [templateKey, setTemplateKey] = useState("monthly_coa_performance");
+  const [templateCategory, setTemplateCategory] = useState<
+    "all" | BroadcastEmailTemplate["category"]
+  >("all");
+  const [templateSearch, setTemplateSearch] = useState("");
+  const [subject, setSubject] = useState("");
+  const [bodyTemplate, setBodyTemplate] = useState("");
+  const [preset, setPreset] = useState<AudiencePresetKey>("active_coas");
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [userSearch, setUserSearch] = useState("");
+
+  const [audience, setAudience] = useState<AudienceResolveResult | null>(null);
+  const [audienceLoading, setAudienceLoading] = useState(false);
+  const [preview, setPreview] = useState<BroadcastPreview | null>(null);
+  const [previewUserId, setPreviewUserId] = useState<string | undefined>();
+  const [busy, setBusy] = useState(false);
+  const [sendConfirmOpen, setSendConfirmOpen] = useState(false);
+  const [pendingTemplate, setPendingTemplate] =
+    useState<BroadcastEmailTemplate | null>(null);
+
+  const [campaigns, setCampaigns] = useState<BroadcastCampaign[]>([]);
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailCampaign, setDetailCampaign] =
+    useState<BroadcastCampaign | null>(null);
+  const [deliveries, setDeliveries] = useState<BroadcastDelivery[]>([]);
+  const [deliveryTotal, setDeliveryTotal] = useState(0);
+  const [deliveryPage, setDeliveryPage] = useState(1);
+  const [deliveryLoading, setDeliveryLoading] = useState(false);
+  const [selectedDelivery, setSelectedDelivery] =
+    useState<BroadcastDelivery | null>(null);
+
+  const activePreset = useMemo(
+    () => meta?.audiencePresets.find((p) => p.key === preset),
+    [meta, preset],
+  );
+
+  const audiencePresetGroups = useMemo(() => {
+    const presets = meta?.audiencePresets ?? [];
+    const order: Array<{
+      key: "performance" | "roles" | "directory" | "other";
+      label: string;
+    }> = [
+      { key: "performance", label: "Performance" },
+      { key: "roles", label: "Roles" },
+      { key: "directory", label: "Directory" },
+      { key: "other", label: "Other" },
+    ];
+    return order
+      .map((group) => ({
+        ...group,
+        presets: presets.filter((p) => (p.group ?? "other") === group.key),
+      }))
+      .filter((group) => group.presets.length > 0);
+  }, [meta]);
+
+  const activeTemplate = useMemo(
+    () => meta?.templates.find((t) => t.key === templateKey),
+    [meta, templateKey],
+  );
+
+  const filteredTemplates = useMemo(() => {
+    if (!meta) return [];
+    const q = templateSearch.trim().toLowerCase();
+    return meta.templates.filter((t) => {
+      if (templateCategory !== "all" && t.category !== templateCategory) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        t.label.toLowerCase().includes(q) ||
+        t.description.toLowerCase().includes(q) ||
+        t.category.toLowerCase().includes(q)
+      );
+    });
+  }, [meta, templateCategory, templateSearch]);
+
+  const templateCategoryCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: meta?.templates.length ?? 0 };
+    for (const t of meta?.templates ?? []) {
+      counts[t.category] = (counts[t.category] ?? 0) + 1;
+    }
+    return counts;
+  }, [meta]);
+
+  const periodPayload = useMemo(
+    () =>
+      periodType === "week"
+        ? { periodType: "week" as const, week }
+        : { periodType: "month" as const, month },
+    [periodType, month, week],
+  );
+
+  function applyTemplate(template: BroadcastEmailTemplate) {
+    setTemplateKey(template.key);
+    setSubject(template.subject);
+    setBodyTemplate(template.body);
+    setPreset(template.suggestedAudience);
+    setPeriodType(defaultPeriodTypeForTemplate(template));
+    setMonth(defaultMonthForTemplate(template));
+    if (template.key === "weekly_performance_reminder") {
+      setWeek(currentIsoWeek());
+    }
+    if (template.suggestedAudience !== "selected_users") {
+      setSelectedUserIds([]);
+    }
+    setPreview(null);
+    setPendingTemplate(null);
+  }
+
+  function requestTemplate(template: BroadcastEmailTemplate) {
+    if (template.key === templateKey) return;
+    const dirty =
+      (subject.trim() !== "" && subject !== (activeTemplate?.subject ?? "")) ||
+      (bodyTemplate.trim() !== "" &&
+        bodyTemplate !== (activeTemplate?.body ?? ""));
+    if (dirty) {
+      setPendingTemplate(template);
+      return;
+    }
+    applyTemplate(template);
+  }
+
+  const audienceFilter: AudienceFilter = useMemo(
+    () => ({
+      preset,
+      ...(preset === "selected_users"
+        ? { userIds: selectedUserIds }
+        : {}),
+    }),
+    [preset, selectedUserIds],
+  );
+
+  const filteredDirectory = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    if (!q) return directory;
+    return directory.filter(
+      (u) =>
+        u.name.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        u.roleLabel.toLowerCase().includes(q) ||
+        (u.workingDistrict ?? "").toLowerCase().includes(q),
+    );
+  }, [directory, userSearch]);
+
+  const bootstrap = useCallback(async () => {
+    try {
+      const [metaData, users] = await Promise.all([
+        getBroadcastMeta(),
+        listBroadcastUsers(),
+      ]);
+      setMeta(metaData);
+      setDirectory(users);
+      const starter =
+        metaData.templates.find((t) => t.key === metaData.defaultTemplateKey) ??
+        metaData.templates[0];
+      if (starter) {
+        setTemplateKey(starter.key);
+        setSubject(starter.subject);
+        setBodyTemplate(starter.body);
+        setPreset(starter.suggestedAudience);
+        setMonth(defaultMonthForTemplate(starter));
+      }
+    } catch (err) {
+      toast.error("Could not load broadcast tools", {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    }
+  }, []);
+
+  const loadHistory = useCallback(async () => {
+    setHistoryLoading(true);
+    try {
+      const page = await listBroadcasts({
+        page: historyPage,
+        pageSize: HISTORY_PAGE_SIZE,
+      });
+      setCampaigns(page.data);
+      setHistoryTotal(page.total);
+    } catch (err) {
+      toast.error("Could not load campaigns", {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [historyPage]);
+
+  const loadDeliveries = useCallback(
+    async (campaignId: string, page: number) => {
+      setDeliveryLoading(true);
+      try {
+        const result = await listBroadcastDeliveries(campaignId, {
+          page,
+          pageSize: DELIVERY_PAGE_SIZE,
+        });
+        setDeliveries(result.data);
+        setDeliveryTotal(result.total);
+      } catch (err) {
+        toast.error("Could not load deliveries", {
+          description: err instanceof Error ? err.message : undefined,
+        });
+      } finally {
+        setDeliveryLoading(false);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (canManage) void bootstrap();
+  }, [canManage, bootstrap]);
+
+  useEffect(() => {
+    if (canManage && tab === "history") void loadHistory();
+  }, [canManage, tab, loadHistory]);
+
+  useEffect(() => {
+    if (!canManage) return;
+    if (preset === "selected_users" && selectedUserIds.length === 0) {
+      setAudience({ count: 0, sample: [] });
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setAudienceLoading(true);
+      void resolveBroadcastAudience({ ...periodPayload, audienceFilter })
+        .then((data) => {
+          if (!cancelled) setAudience(data);
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            setAudience(null);
+            toast.error("Could not resolve audience", {
+              description: err instanceof Error ? err.message : undefined,
+            });
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setAudienceLoading(false);
+        });
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    canManage,
+    periodPayload,
+    audienceFilter,
+    preset,
+    selectedUserIds.length,
+  ]);
+
+  if (user && !canManage) return <PermissionDenied />;
+
+  function insertPlaceholder(key: string, target: "subject" | "body") {
+    const token = `{${key}}`;
+    if (target === "subject") {
+      setSubject((prev) => `${prev}${prev.endsWith(" ") || !prev ? "" : " "}${token}`);
+      return;
+    }
+    const el = document.getElementById(
+      "broadcast-body",
+    ) as HTMLTextAreaElement | null;
+    if (!el) {
+      setBodyTemplate((prev) => `${prev}${token}`);
+      return;
+    }
+    const start = el.selectionStart ?? bodyTemplate.length;
+    const end = el.selectionEnd ?? bodyTemplate.length;
+    const { next, caret } = insertAtCursor(bodyTemplate, start, end, token);
+    setBodyTemplate(next);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(caret, caret);
+    });
+  }
+
+  function toggleUser(id: string) {
+    setSelectedUserIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  }
+
+  async function onPreview() {
+    if (subject.trim().length < 3 || bodyTemplate.trim().length < 10) {
+      toast.error("Add a subject and email body before previewing");
+      return;
+    }
+    setBusy(true);
+    try {
+      const data = await previewBroadcast({
+        ...periodPayload,
+        subject: subject.trim(),
+        bodyTemplate: bodyTemplate.trim(),
+        audienceFilter,
+        previewUserId,
+      });
+      setPreview(data);
+      setPreviewUserId(data.recipient.id);
+    } catch (err) {
+      toast.error("Preview failed", {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onSend() {
+    const count = audience?.count ?? 0;
+    if (count === 0) {
+      toast.error("No recipients match this audience");
+      return;
+    }
+    if (subject.trim().length < 3 || bodyTemplate.trim().length < 10) {
+      toast.error("Subject and body are required");
+      return;
+    }
+    setSendConfirmOpen(true);
+  }
+
+  async function confirmSend() {
+    setBusy(true);
+    const result = await createBroadcast({
+      ...periodPayload,
+      subject: subject.trim(),
+      bodyTemplate: bodyTemplate.trim(),
+      templateKey,
+      audienceFilter,
+      previewUserId,
+      sendNow: true,
+    });
+    setBusy(false);
+    if (!result.ok) {
+      toast.error("Could not create campaign", { description: result.error });
+      return;
+    }
+    setSendConfirmOpen(false);
+    toast.success(
+      `Campaign queued for ${result.data.totalRecipients} recipient${result.data.totalRecipients === 1 ? "" : "s"}`,
+    );
+    setPreview(null);
+    setTab("history");
+    setHistoryPage(1);
+    void loadHistory();
+  }
+
+  async function openCampaignDetail(campaign: BroadcastCampaign) {
+    setDetailCampaign(campaign);
+    setSelectedDelivery(null);
+    setDeliveryPage(1);
+    setDetailOpen(true);
+    await loadDeliveries(campaign.id, 1);
+  }
+
+  async function changeDeliveryPage(page: number) {
+    if (!detailCampaign) return;
+    setDeliveryPage(page);
+    await loadDeliveries(detailCampaign.id, page);
+  }
+
+  const historyColumns: DataTableColumn<BroadcastCampaign>[] = [
+    {
+      id: "subject",
+      header: "Campaign",
+      cell: (row) => (
+        <div className="max-w-md space-y-0.5">
+          <p className="font-medium leading-snug">{row.subject}</p>
+          <p className="text-xs text-muted-foreground">
+            {row.templateLabel ?? row.templateKey} ·{" "}
+            {audienceFilterLabel(row.audienceFilter, meta?.audiencePresets)} ·{" "}
+            {row.periodType === "week" && row.week
+              ? formatWeekLabel(row.week)
+              : row.month}
+          </p>
+        </div>
+      ),
+    },
+    {
+      id: "recipients",
+      header: "Recipients",
+      cell: (row) => (
+        <span className="tabular-nums">{row.totalRecipients}</span>
+      ),
+    },
+    {
+      id: "progress",
+      header: "Delivery",
+      cell: (row) => (
+        <span className="text-xs text-muted-foreground">
+          sent {row.sentCount} · failed {row.failedCount} · skipped{" "}
+          {row.skippedCount}
+        </span>
+      ),
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: (row) => (
+        <StatusBadge
+          label={row.status}
+          tone={campaignStatusTone(row.status)}
+        />
+      ),
+    },
+    {
+      id: "created",
+      header: "Created",
+      cell: (row) => (
+        <div className="space-y-0.5 text-xs text-muted-foreground">
+          <p>{new Date(row.createdAt).toLocaleString()}</p>
+          <p>{row.createdBy.name}</p>
+        </div>
+      ),
+    },
+    {
+      id: "actions",
+      header: "",
+      align: "right",
+      cell: (row) => (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => void openCampaignDetail(row)}
+        >
+          View
+        </Button>
+      ),
+    },
+  ];
+
+  const deliveryColumns: DataTableColumn<BroadcastDelivery>[] = [
+    {
+      id: "recipient",
+      header: "Recipient",
+      cell: (row) => (
+        <div>
+          <p className="font-medium">{row.toUser.name}</p>
+          <p className="text-xs text-muted-foreground">{row.toEmail}</p>
+        </div>
+      ),
+    },
+    {
+      id: "subject",
+      header: "Subject",
+      cell: (row) => (
+        <span className="line-clamp-2 max-w-xs text-sm">{row.subject}</span>
+      ),
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: (row) => (
+        <StatusBadge
+          label={row.status}
+          tone={deliveryStatusTone(row.status)}
+        />
+      ),
+    },
+    {
+      id: "sent",
+      header: "Sent",
+      cell: (row) =>
+        row.sentAt ? (
+          <span className="text-xs text-muted-foreground">
+            {new Date(row.sentAt).toLocaleString()}
+          </span>
+        ) : (
+          <span className="text-xs text-muted-foreground">—</span>
+        ),
+    },
+    {
+      id: "actions",
+      header: "",
+      align: "right",
+      cell: (row) => (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => setSelectedDelivery(row)}
+        >
+          Content
+        </Button>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Broadcasts"
+        description="Draft personalized emails with placeholders, choose a scalable audience, preview exactly what recipients will see, then review delivery history."
+      />
+
+      <Tabs value={tab} onValueChange={setTab} className="space-y-5">
+        <TabsList>
+          <TabsTrigger value="compose">Compose</TabsTrigger>
+          <TabsTrigger value="history">Recent broadcasts</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="compose" className="space-y-5">
+          {!meta ? (
+            <div className="space-y-3">
+              <Skeleton className="h-40 w-full" />
+              <Skeleton className="h-64 w-full" />
+            </div>
+          ) : (
+            <div className="grid gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(20rem,0.9fr)]">
+              <div className="space-y-5">
+                <section className="space-y-4 rounded-[var(--radius-lg)] border border-border bg-surface p-5 shadow-[var(--samu-shadow-card)]">
+                  <div>
+                    <h2 className="text-base font-semibold">Email template</h2>
+                    <p className="text-sm text-muted-foreground">
+                      Search and filter the catalog, then select a starter.
+                      Subject and body are filled for you — edit freely after
+                      selecting.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                    <Input
+                      value={templateSearch}
+                      onChange={(e) => setTemplateSearch(e.target.value)}
+                      placeholder="Search templates…"
+                      className="sm:max-w-xs"
+                      aria-label="Search templates"
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          ["all", "All"],
+                          ["performance", "Performance"],
+                          ["warning", "Warnings"],
+                          ["general", "General"],
+                        ] as const
+                      ).map(([key, label]) => {
+                        const count = templateCategoryCounts[key] ?? 0;
+                        if (key !== "all" && count === 0) return null;
+                        const active = templateCategory === key;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setTemplateCategory(key)}
+                            className={cn(
+                              "rounded-md border px-2.5 py-1 text-xs font-medium transition",
+                              active
+                                ? "border-primary-600 bg-primary-600/10 text-primary-700"
+                                : "border-border bg-background text-muted-foreground hover:border-primary-600/40",
+                            )}
+                          >
+                            {label}
+                            <span className="ml-1 tabular-nums opacity-70">
+                              {count}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                    {filteredTemplates.length === 0 ? (
+                      <p className="rounded-md border border-dashed border-border px-3 py-6 text-center text-sm text-muted-foreground">
+                        No templates match this search.
+                      </p>
+                    ) : (
+                      filteredTemplates.map((template) => {
+                        const selected = template.key === templateKey;
+                        return (
+                          <button
+                            key={template.key}
+                            type="button"
+                            onClick={() => requestTemplate(template)}
+                            className={cn(
+                              "flex w-full items-start gap-3 rounded-[var(--radius-md)] border px-3 py-3 text-left transition",
+                              selected
+                                ? "border-primary-600 bg-primary-600/5 shadow-[var(--samu-shadow-card)]"
+                                : "border-border bg-background hover:border-primary-600/50",
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "mt-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                                template.category === "warning"
+                                  ? "bg-warning/15 text-warning"
+                                  : template.category === "performance"
+                                    ? "bg-primary-600/10 text-primary-700"
+                                    : "bg-muted text-muted-foreground",
+                              )}
+                            >
+                              {template.category}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="flex items-start justify-between gap-2">
+                                <span className="font-medium leading-snug">
+                                  {template.label}
+                                </span>
+                                {selected ? (
+                                  <span className="shrink-0 text-xs font-medium text-primary-700">
+                                    Selected
+                                  </span>
+                                ) : null}
+                              </span>
+                              <span className="mt-1 block text-xs text-muted-foreground">
+                                {template.description}
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </section>
+
+                <section className="space-y-4 rounded-[var(--radius-lg)] border border-border bg-surface p-5 shadow-[var(--samu-shadow-card)]">
+                  <div>
+                    <h2 className="text-base font-semibold">
+                      Reporting period
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                      Choose whether this email refers to a calendar month or
+                      an ISO week. Performance audiences still evaluate against
+                      the related month.
+                    </p>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-[minmax(12rem,16rem)_minmax(12rem,16rem)_1fr]">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="broadcast-period-type">Period type</Label>
+                      <select
+                        id="broadcast-period-type"
+                        className={selectClass}
+                        value={periodType}
+                        onChange={(e) => {
+                          setPeriodType(e.target.value as BroadcastPeriodType);
+                          setPreview(null);
+                        }}
+                      >
+                        <option value="month">Month</option>
+                        <option value="week">Week</option>
+                      </select>
+                    </div>
+                    {periodType === "month" ? (
+                      <div className="space-y-1.5">
+                        <Label htmlFor="broadcast-month">Month</Label>
+                        <Input
+                          id="broadcast-month"
+                          type="month"
+                          value={month}
+                          onChange={(e) => {
+                            setMonth(e.target.value);
+                            setPreview(null);
+                          }}
+                        />
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        <Label htmlFor="broadcast-week">Week</Label>
+                        <Input
+                          id="broadcast-week"
+                          type="week"
+                          value={week}
+                          onChange={(e) => {
+                            setWeek(e.target.value);
+                            setPreview(null);
+                          }}
+                        />
+                      </div>
+                    )}
+                    <div className="flex flex-col justify-end rounded-md border border-dashed border-border bg-muted/20 px-3 py-2.5 text-sm">
+                      <p className="font-medium">
+                        {periodType === "week"
+                          ? formatWeekLabel(week)
+                          : formatMonthLabel(month)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {periodType === "week"
+                          ? "Week labels use {week_label}; attainment still uses the week’s calendar month."
+                          : "Used for {month} placeholders, performance figures, and audiences like 0% or above-0% COAs."}
+                      </p>
+                    </div>
+                  </div>
+                </section>
+
+                <section className="space-y-4 rounded-[var(--radius-lg)] border border-border bg-surface p-5 shadow-[var(--samu-shadow-card)]">
+                  <div>
+                    <h2 className="text-base font-semibold">Audience</h2>
+                    <p className="text-sm text-muted-foreground">
+                      Choose who should receive this broadcast. Templates
+                      suggest a default audience; you can change it anytime.
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="broadcast-preset">Audience preset</Label>
+                    <select
+                      id="broadcast-preset"
+                      className={selectClass}
+                      value={preset}
+                      onChange={(e) => {
+                        setPreset(e.target.value as AudiencePresetKey);
+                        setPreview(null);
+                      }}
+                    >
+                      {audiencePresetGroups.map((group) => (
+                        <optgroup key={group.key} label={group.label}>
+                          {group.presets.map((p) => (
+                            <option key={p.key} value={p.key}>
+                              {p.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                    <p className="text-xs text-muted-foreground">
+                      {activePreset?.description}
+                      {activePreset?.needsMonth
+                        ? ` Evaluated using ${formatMonthLabel(month)}.`
+                        : ""}
+                    </p>
+                  </div>
+
+                  {preset === "selected_users" ? (
+                    <div className="space-y-3 rounded-md border border-border bg-muted/20 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Label htmlFor="user-search">Select recipients</Label>
+                        <span className="text-xs text-muted-foreground">
+                          {selectedUserIds.length} selected
+                        </span>
+                      </div>
+                      <Input
+                        id="user-search"
+                        value={userSearch}
+                        onChange={(e) => setUserSearch(e.target.value)}
+                        placeholder="Search by name, email, role, or district"
+                      />
+                      <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
+                        {filteredDirectory.map((u) => {
+                          const checked = selectedUserIds.includes(u.id);
+                          return (
+                            <label
+                              key={u.id}
+                              className={cn(
+                                "flex cursor-pointer items-start gap-3 rounded-md px-2 py-2 text-sm hover:bg-muted/50",
+                                checked && "bg-muted/40",
+                              )}
+                            >
+                              <Checkbox
+                                checked={checked}
+                                onCheckedChange={() => toggleUser(u.id)}
+                                className="mt-0.5"
+                              />
+                              <span className="min-w-0 flex-1">
+                                <span className="block font-medium">
+                                  {u.name}
+                                </span>
+                                <span className="block text-xs text-muted-foreground">
+                                  {u.email} · {u.roleLabel}
+                                  {u.workingDistrict
+                                    ? ` · ${u.workingDistrict}`
+                                    : ""}
+                                </span>
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <div className="rounded-md border border-dashed border-border px-3 py-2.5 text-sm">
+                    {audienceLoading ? (
+                      <p className="text-muted-foreground">
+                        Resolving audience…
+                      </p>
+                    ) : audience ? (
+                      <div className="space-y-2">
+                        <p>
+                          <span className="font-semibold tabular-nums">
+                            {audience.count}
+                          </span>{" "}
+                          recipient{audience.count === 1 ? "" : "s"} matched
+                        </p>
+                        {audience.sample.length > 0 ? (
+                          <p className="text-xs text-muted-foreground">
+                            Sample:{" "}
+                            {audience.sample
+                              .map((s) => s.name)
+                              .join(", ")}
+                            {audience.count > audience.sample.length
+                              ? "…"
+                              : ""}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <p className="text-muted-foreground">
+                        Audience preview will appear here.
+                      </p>
+                    )}
+                  </div>
+                </section>
+
+                <section className="space-y-4 rounded-[var(--radius-lg)] border border-border bg-surface p-5 shadow-[var(--samu-shadow-card)]">
+                  <div>
+                    <h2 className="text-base font-semibold">Email draft</h2>
+                    <p className="text-sm text-muted-foreground">
+                      Based on{" "}
+                      <span className="font-medium text-foreground">
+                        {activeTemplate?.label ?? "selected template"}
+                      </span>
+                      . Edit freely — blank lines become paragraphs. Use{" "}
+                      <span className="font-mono">**bold**</span> for emphasis
+                      and styled tokens like{" "}
+                      <span className="font-mono">
+                        {"{overall_percent_styled}"}
+                      </span>{" "}
+                      for colored performance numbers in the HTML email.
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="broadcast-subject">Subject</Label>
+                    <Input
+                      id="broadcast-subject"
+                      value={subject}
+                      onChange={(e) => setSubject(e.target.value)}
+                      placeholder="Hello {user_name} — your update for {month}"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Label htmlFor="broadcast-body">Body</Label>
+                      <span className="text-xs text-muted-foreground">
+                        Use blank lines for paragraphs
+                      </span>
+                    </div>
+                    <Textarea
+                      id="broadcast-body"
+                      value={bodyTemplate}
+                      onChange={(e) => setBodyTemplate(e.target.value)}
+                      className="min-h-[280px] font-mono text-sm leading-relaxed"
+                      placeholder="Hello {user_name},&#10;&#10;Your message…"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      Placeholders
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {meta.placeholders.map((ph) => (
+                        <button
+                          key={ph.key}
+                          type="button"
+                          title={`${ph.label} · e.g. ${ph.example}`}
+                          className="rounded-md border border-border bg-background px-2 py-1 font-mono text-xs text-foreground transition hover:border-primary-600 hover:text-primary-700"
+                          onClick={() => insertPlaceholder(ph.key, "body")}
+                        >
+                          {`{${ph.key}}`}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Tip: click a token to insert it at the cursor. Subject
+                      stays plain text (inbox clients ignore HTML there). Body
+                      supports **bold** and colored {"{…_styled}"} metrics.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => void onPreview()}
+                    >
+                      Preview email
+                    </Button>
+                    <Button
+                      type="button"
+                      disabled={busy || (audience?.count ?? 0) === 0}
+                      onClick={() => onSend()}
+                    >
+                      {`Send to ${audience?.count ?? 0} recipient${(audience?.count ?? 0) === 1 ? "" : "s"}`}
+                    </Button>
+                  </div>
+                </section>
+              </div>
+
+              <aside className="space-y-4 xl:sticky xl:top-4 xl:self-start">
+                <section className="space-y-3 rounded-[var(--radius-lg)] border border-border bg-surface p-5 shadow-[var(--samu-shadow-card)]">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h2 className="text-base font-semibold">Live preview</h2>
+                      <p className="text-sm text-muted-foreground">
+                        {formatMonthLabel(month)} · rendered for one matched
+                        recipient.
+                      </p>
+                    </div>
+                  </div>
+
+                  {audience && audience.sample.length > 0 ? (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="preview-user">Preview as</Label>
+                      <select
+                        id="preview-user"
+                        className={selectClass}
+                        value={previewUserId ?? audience.sample[0]?.id ?? ""}
+                        onChange={(e) => {
+                          setPreviewUserId(e.target.value);
+                          setPreview(null);
+                        }}
+                      >
+                        {(preview &&
+                        !audience.sample.some(
+                          (s) => s.id === preview.recipient.id,
+                        )
+                          ? [preview.recipient, ...audience.sample]
+                          : audience.sample
+                        ).map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} · {s.email}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+
+                  {preview ? (
+                    <div className="space-y-3">
+                      <div className="rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
+                        <p className="font-medium">{preview.recipient.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {preview.recipient.email}
+                          {preview.recipient.workingDistrict
+                            ? ` · ${preview.recipient.workingDistrict}`
+                            : ""}
+                        </p>
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          Audience size: {preview.audienceCount}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                          Subject
+                        </p>
+                        <p className="mt-1 text-sm font-medium">
+                          {preview.subject}
+                        </p>
+                      </div>
+                      <div className="overflow-hidden rounded-md border border-border">
+                        <div className="border-b border-border bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground">
+                          Recipient view
+                        </div>
+                        <iframe
+                          title="Email preview"
+                          className="h-[420px] w-full bg-white"
+                          sandbox=""
+                          srcDoc={preview.html}
+                        />
+                      </div>
+                      <details className="rounded-md border border-border px-3 py-2 text-sm">
+                        <summary className="cursor-pointer font-medium">
+                          Plain text
+                        </summary>
+                        <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-xs text-muted-foreground">
+                          {preview.text}
+                        </pre>
+                      </details>
+                    </div>
+                  ) : (
+                    <div className="rounded-md border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
+                      Draft your message, then click Preview email to see the
+                      personalized result.
+                    </div>
+                  )}
+                </section>
+              </aside>
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="history" className="space-y-4">
+          {historyLoading ? (
+            <div className="space-y-3">
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-64 w-full" />
+            </div>
+          ) : (
+            <DataTable
+              columns={historyColumns}
+              data={campaigns}
+              getRowId={(row) => row.id}
+              emptyTitle="No broadcasts yet"
+              emptyDescription="Compose a campaign and send it — history and delivery detail will appear here."
+              page={historyPage}
+              pageSize={HISTORY_PAGE_SIZE}
+              total={historyTotal}
+              onPageChange={setHistoryPage}
+            />
+          )}
+        </TabsContent>
+      </Tabs>
+
+      <Dialog
+        open={detailOpen}
+        onOpenChange={(open) => {
+          setDetailOpen(open);
+          if (!open) {
+            setDetailCampaign(null);
+            setSelectedDelivery(null);
+            setDeliveries([]);
+          }
+        }}
+      >
+        <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
+          {detailCampaign ? (
+            <>
+              <DialogHeader>
+                <DialogTitle className="pr-8 leading-snug">
+                  {detailCampaign.subject}
+                </DialogTitle>
+                <DialogDescription asChild>
+                  <div className="space-y-2 text-sm text-muted-foreground">
+                    <p>
+                      {audienceFilterLabel(
+                        detailCampaign.audienceFilter,
+                        meta?.audiencePresets,
+                      )}{" "}
+                      · {detailCampaign.month} ·{" "}
+                      {detailCampaign.totalRecipients} recipients
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge
+                        label={detailCampaign.status}
+                        tone={campaignStatusTone(detailCampaign.status)}
+                      />
+                      <span>
+                        sent {detailCampaign.sentCount} · failed{" "}
+                        {detailCampaign.failedCount} · skipped{" "}
+                        {detailCampaign.skippedCount}
+                      </span>
+                    </div>
+                    <p>
+                      Created {new Date(detailCampaign.createdAt).toLocaleString()}{" "}
+                      by {detailCampaign.createdBy.name}
+                    </p>
+                  </div>
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="space-y-3">
+                <details className="rounded-md border border-border px-3 py-2 text-sm">
+                  <summary className="cursor-pointer font-medium">
+                    Template used ·{" "}
+                    {detailCampaign.templateLabel ?? detailCampaign.templateKey}
+                  </summary>
+                  <div className="mt-3 space-y-2">
+                    <p>
+                      <span className="text-xs uppercase tracking-wide text-muted-foreground">
+                        Subject template
+                      </span>
+                      <br />
+                      <span className="font-mono text-xs">
+                        {detailCampaign.subject}
+                      </span>
+                    </p>
+                    <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md bg-muted/40 p-3 font-mono text-xs">
+                      {detailCampaign.bodyTemplate}
+                    </pre>
+                  </div>
+                </details>
+
+                {deliveryLoading ? (
+                  <Skeleton className="h-48 w-full" />
+                ) : (
+                  <DataTable
+                    columns={deliveryColumns}
+                    data={deliveries}
+                    getRowId={(row) => row.id}
+                    emptyTitle="No deliveries"
+                    emptyDescription="This campaign has no recipient rows yet."
+                    page={deliveryPage}
+                    pageSize={DELIVERY_PAGE_SIZE}
+                    total={deliveryTotal}
+                    onPageChange={(page) => void changeDeliveryPage(page)}
+                  />
+                )}
+              </div>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(pendingTemplate)}
+        onOpenChange={(open) => {
+          if (!open) setPendingTemplate(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          {pendingTemplate ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>Switch template?</DialogTitle>
+                <DialogDescription>
+                  Replace your current draft with{" "}
+                  <span className="font-medium text-foreground">
+                    {pendingTemplate.label}
+                  </span>
+                  ? Unsaved edits to the subject and body will be overwritten.
+                  Audience will switch to the template default (
+                  {meta?.audiencePresets.find(
+                    (p) => p.key === pendingTemplate.suggestedAudience,
+                  )?.label ?? pendingTemplate.suggestedAudience}
+                  ).
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setPendingTemplate(null)}
+                >
+                  Keep draft
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => applyTemplate(pendingTemplate)}
+                >
+                  Use template
+                </Button>
+              </DialogFooter>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={sendConfirmOpen}
+        onOpenChange={(open) => {
+          if (!busy) setSendConfirmOpen(open);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Send this broadcast?</DialogTitle>
+            <DialogDescription>
+              Queue personalized emails to{" "}
+              <span className="font-medium text-foreground">
+                {audience?.count ?? 0} recipient
+                {(audience?.count ?? 0) === 1 ? "" : "s"}
+              </span>{" "}
+              (
+              {activePreset?.label ??
+                audienceFilterLabel(audienceFilter, meta?.audiencePresets)}
+              ). Messages are delivered through the outbox in batches.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <div className="rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                Performance period
+              </p>
+              <p className="mt-1 font-medium">{formatMonthLabel(month)}</p>
+            </div>
+            <div className="rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                Subject
+              </p>
+              <p className="mt-1 font-medium leading-snug">{subject.trim()}</p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busy}
+              onClick={() => setSendConfirmOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={() => void confirmSend()}
+            >
+              {busy ? "Queuing…" : "Queue & send"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(selectedDelivery)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedDelivery(null);
+        }}
+      >
+        <DialogContent className="max-w-lg">
+          {selectedDelivery ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>Delivery content</DialogTitle>
+                <DialogDescription>
+                  {selectedDelivery.toUser.name} · {selectedDelivery.toEmail}
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-3 text-sm">
+                <div>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                    Subject
+                  </p>
+                  <p className="font-medium">{selectedDelivery.subject}</p>
+                </div>
+                <div>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                    Body sent
+                  </p>
+                  <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-muted/30 p-3 text-xs">
+                    {selectedDelivery.body ?? "Body not stored for this row."}
+                  </pre>
+                </div>
+                {selectedDelivery.errorMessage ? (
+                  <p className="text-xs text-destructive">
+                    {selectedDelivery.errorMessage}
+                  </p>
+                ) : null}
+              </div>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

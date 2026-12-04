@@ -10,7 +10,12 @@ export interface ApiUser {
   status: string;
   phone: string | null;
   avatarInitials: string | null;
+  avatarUrl?: string | null;
+  workingProvince?: string | null;
+  workingDistrict?: string | null;
+  nidMasked?: string | null;
   agentId: string | null;
+  mustChangePassword?: boolean;
   lastLoginAt: string | null;
 }
 
@@ -46,6 +51,11 @@ export function toSessionUser(user: ApiUser): SessionUser {
     territoryIds: [],
     agentId: user.agentId ?? undefined,
     avatarInitials: user.avatarInitials ?? initialsFromName(user.name),
+    avatarUrl: user.avatarUrl ?? null,
+    workingProvince: user.workingProvince ?? "",
+    workingDistrict: user.workingDistrict ?? "",
+    nidMasked: user.nidMasked ?? null,
+    mustChangePassword: Boolean(user.mustChangePassword),
     loggedInAt: user.lastLoginAt ?? new Date().toISOString(),
   };
 }
@@ -90,29 +100,3 @@ export async function logoutCurrentUser(): Promise<void> {
   }
 }
 
-export interface RegisterInput {
-  name: string;
-  email: string;
-  phone?: string;
-  password: string;
-}
-
-export async function registerAccount(
-  input: RegisterInput,
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  try {
-    await apiRequest("/auth/register", {
-      method: "POST",
-      body: {
-        name: input.name.trim(),
-        email: input.email.trim(),
-        phone: input.phone?.trim() || undefined,
-        password: input.password,
-      },
-      skipRefresh: true,
-    });
-    return { ok: true };
-  } catch (error) {
-    return { ok: false, error: getErrorMessage(error) };
-  }
-}
