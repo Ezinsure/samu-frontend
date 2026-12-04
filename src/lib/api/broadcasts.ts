@@ -14,10 +14,13 @@ export type BroadcastCampaignStatus =
 export type AudiencePresetKey =
   | "active_coas"
   | "coa_zero_performance"
+  | "coa_positive_performance"
   | "coa_at_risk"
   | "active_tcs"
   | "all_active_users"
   | "selected_users";
+
+export type AudiencePresetGroup = "performance" | "roles" | "directory";
 
 export interface AudienceFilter {
   preset: AudiencePresetKey;
@@ -36,6 +39,7 @@ export interface AudiencePresetMeta {
   description: string;
   needsMonth: boolean;
   allowsUserPick: boolean;
+  group?: AudiencePresetGroup;
 }
 
 export interface BroadcastEmailTemplate {
