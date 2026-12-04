@@ -71,6 +71,14 @@ export interface BroadcastSelectableUser {
   workingDistrict?: string;
 }
 
+export type BroadcastPeriodType = "month" | "week";
+
+export interface BroadcastPeriodInput {
+  periodType: BroadcastPeriodType;
+  month?: string;
+  week?: string;
+}
+
 export interface BroadcastCampaign {
   id: string;
   subject: string;
@@ -79,6 +87,8 @@ export interface BroadcastCampaign {
   templateLabel?: string;
   audienceFilter: AudienceFilter | unknown;
   month: string;
+  periodType?: BroadcastPeriodType;
+  week?: string;
   status: BroadcastCampaignStatus;
   totalRecipients: number;
   sentCount: number;
@@ -150,38 +160,41 @@ export function listBroadcasts(query: {
   return apiRequestList<BroadcastCampaign>("/broadcasts", { query });
 }
 
-export function resolveBroadcastAudience(input: {
-  month: string;
-  audienceFilter: AudienceFilter;
-}): Promise<AudienceResolveResult> {
+export function resolveBroadcastAudience(
+  input: BroadcastPeriodInput & {
+    audienceFilter: AudienceFilter;
+  },
+): Promise<AudienceResolveResult> {
   return apiRequest<AudienceResolveResult>("/broadcasts/resolve-audience", {
     method: "POST",
     body: input,
   });
 }
 
-export function previewBroadcast(input: {
-  month: string;
-  subject: string;
-  bodyTemplate: string;
-  audienceFilter?: AudienceFilter;
-  previewUserId?: string;
-}): Promise<BroadcastPreview> {
+export function previewBroadcast(
+  input: BroadcastPeriodInput & {
+    subject: string;
+    bodyTemplate: string;
+    audienceFilter?: AudienceFilter;
+    previewUserId?: string;
+  },
+): Promise<BroadcastPreview> {
   return apiRequest<BroadcastPreview>("/broadcasts/preview", {
     method: "POST",
     body: input,
   });
 }
 
-export function createBroadcast(input: {
-  month: string;
-  subject: string;
-  bodyTemplate: string;
-  templateKey?: string;
-  audienceFilter: AudienceFilter;
-  previewUserId?: string;
-  sendNow?: boolean;
-}): Promise<MutationResult<BroadcastCampaign>> {
+export function createBroadcast(
+  input: BroadcastPeriodInput & {
+    subject: string;
+    bodyTemplate: string;
+    templateKey?: string;
+    audienceFilter: AudienceFilter;
+    previewUserId?: string;
+    sendNow?: boolean;
+  },
+): Promise<MutationResult<BroadcastCampaign>> {
   return runMutation(() =>
     apiRequest<BroadcastCampaign>("/broadcasts", {
       method: "POST",
