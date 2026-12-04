@@ -1,4 +1,4 @@
-import { apiRequest } from "@/lib/http/client";
+import { API_BASE_URL, apiRequest } from "@/lib/http/client";
 import { apiRequestList } from "@/lib/http/list";
 import { runMutation, type MutationResult } from "@/lib/http/mutation";
 import { roleLabelFor } from "@/lib/auth/session";
@@ -17,9 +17,14 @@ export interface ManagedUser {
   role: AppRole;
   status: UserStatus;
   avatarInitials: string | null;
+  avatarUrl?: string | null;
+  nidMasked?: string | null;
+  workingDistrict?: string | null;
+  workingProvince?: string | null;
   agentId: string | null;
   agentName: string | null;
   lastLoginAt: string | null;
+  lastActiveAt: string | null;
   createdAt: string;
 }
 
@@ -37,6 +42,10 @@ export interface UserCreateInput {
   agentId: string;
   /** Blank = email the user a set-password link. */
   password: string;
+  workingProvince?: string;
+  workingDistrict?: string;
+  /** Raw NID digits; omit to leave unset. */
+  nid?: string;
 }
 
 export interface UserUpdateInput {
@@ -46,6 +55,10 @@ export interface UserUpdateInput {
   role: AppRole;
   status: UserStatus;
   agentId: string;
+  workingProvince?: string;
+  workingDistrict?: string;
+  /** Raw NID digits to replace; omit to keep existing masked value. */
+  nid?: string;
 }
 
 /** What happened to the invite email after creating a user. */
@@ -75,9 +88,11 @@ export function userStatusTone(status: UserStatus) {
   return "inactive" as const;
 }
 
-/** UI hint only — the API restricts user management to ADMIN. */
+/** UI hint — Admin or Operations Manager (Ops cannot create Admins). */
 export function canManageUsers(viewer?: SessionUser | null) {
-  return viewer?.role === "ADMIN";
+  return (
+    viewer?.role === "ADMIN" || viewer?.role === "OPERATIONS_MANAGER"
+  );
 }
 
 const userPath = (id: string) => `/users/${encodeURIComponent(id)}`;
@@ -101,6 +116,9 @@ export function createUser(
         agentId: input.role === "AGENT" && input.agentId ? input.agentId : null,
         // Omitted (not blank) so the API sends an invite instead.
         password: input.password || undefined,
+        workingProvince: input.workingProvince?.trim() || null,
+        workingDistrict: input.workingDistrict?.trim() || null,
+        nid: input.nid?.trim() || undefined,
       },
     }),
   );
@@ -120,6 +138,9 @@ export function updateUser(
         role: input.role,
         status: input.status,
         agentId: input.role === "AGENT" && input.agentId ? input.agentId : null,
+        workingProvince: input.workingProvince?.trim() || null,
+        workingDistrict: input.workingDistrict?.trim() || null,
+        nid: input.nid?.trim() || undefined,
       },
     }),
   );
@@ -155,4 +176,93 @@ export function sendUserResetLink(
 
 export function deleteUser(id: string): Promise<MutationResult<{ ok: true }>> {
   return runMutation(() => apiRequest(userPath(id), { method: "DELETE" }));
+}
+
+export type CoaImportPreviewStatus =
+  | "ready"
+  | "invalid"
+  | "duplicate_in_file"
+  | "exists";
+
+export type CoaImportPreviewRow = {
+  row: number;
+  name: string;
+  email: string;
+  phone: string;
+  nid?: string;
+  workingDistrict: string;
+  status: CoaImportPreviewStatus;
+  reason?: string;
+};
+
+export type CoaImportPreview = {
+  filename: string;
+  total: number;
+  ready: number;
+  invalid: number;
+  duplicates: number;
+  exists: number;
+  rows: CoaImportPreviewRow[];
+};
+
+export type CoaImportRowResult = {
+  row: number;
+  email: string;
+  name?: string;
+  phone?: string;
+  status: "created" | "skipped";
+  invite?: InviteStatus;
+  reason?: string;
+};
+
+export type CoaImportResult = {
+  created: number;
+  skipped: number;
+  invites: {
+    sent: number;
+    failed: number;
+    not_configured: number;
+  };
+  rows: CoaImportRowResult[];
+};
+
+/** Parse + validate a COA import file without creating accounts. */
+export function previewCoaImport(
+  file: File,
+): Promise<MutationResult<CoaImportPreview>> {
+  const body = new FormData();
+  body.append("file", file);
+  return runMutation(() =>
+    apiRequest<CoaImportPreview>("/users/import-coas/preview", {
+      method: "POST",
+      body,
+    }),
+  );
+}
+
+/** Bulk-create COA accounts; emails branded temporary passwords. */
+export function importCoaAccounts(
+  file: File,
+): Promise<MutationResult<CoaImportResult>> {
+  const body = new FormData();
+  body.append("file", file);
+  return runMutation(() =>
+    apiRequest<CoaImportResult>("/users/import-coas", {
+      method: "POST",
+      body,
+    }),
+  );
+}
+
+export async function downloadCoaImportTemplate(): Promise<void> {
+  const url = `${API_BASE_URL}/api/v1/users/coa-import-template.csv`;
+  const res = await fetch(url, { credentials: "include" });
+  if (!res.ok) throw new Error(`Template download failed (${res.status})`);
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = objectUrl;
+  a.download = "coa-import-template.csv";
+  a.click();
+  URL.revokeObjectURL(objectUrl);
 }

@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { FormField } from "@/components/shared/form-field";
 import { OptionSelect } from "@/components/shared/option-select";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { createSale } from "@/lib/api";
+import { StockSerialPicker } from "@/features/inventory/stock-serial-picker";
+import { createSale, getStockBalances } from "@/lib/api";
 import {
   DEFAULT_GEO,
   SALE_PRODUCT_LABELS,
@@ -66,19 +67,59 @@ export function SaleForm({ initial }: { initial: SaleFormInitial }) {
   const [deposit, setDeposit] = useState("");
   const [installmentMonths, setInstallmentMonths] = useState("");
   const [notes, setNotes] = useState("");
+  const [simSerial, setSimSerial] = useState("");
+  const [routerStockUnitId, setRouterStockUnitId] = useState<
+    string | undefined
+  >();
   const [saving, setSaving] = useState(false);
+  const [simBalance, setSimBalance] = useState<number | null>(null);
+  const [simBalanceLoading, setSimBalanceLoading] = useState(false);
 
   const isFinancing = serviceLine === "device_financing";
+  const needsInternetStock = productCategory === "internet_4g";
+
+  useEffect(() => {
+    if (!needsInternetStock) {
+      setSimBalance(null);
+      return;
+    }
+    let cancelled = false;
+    setSimBalanceLoading(true);
+    void getStockBalances({ typeKey: "sim_4g", mine: true })
+      .then((rows) => {
+        if (cancelled) return;
+        setSimBalance(rows[0]?.quantity ?? 0);
+      })
+      .catch(() => {
+        if (!cancelled) setSimBalance(null);
+      })
+      .finally(() => {
+        if (!cancelled) setSimBalanceLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsInternetStock]);
 
   function changeService(next: ServiceLine) {
     setServiceLine(next);
     setProductCategory(DEFAULT_PRODUCT_BY_SERVICE[next]);
+    setSimSerial("");
+    setRouterStockUnitId(undefined);
   }
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (coordinator.required && !coordinator.tcUserId) {
       toast.error("Select the coordinator who made this sale");
+      return;
+    }
+    if (needsInternetStock && simSerial.trim().length < 3) {
+      toast.error("Enter the 4G SIM serial sold to this customer");
+      return;
+    }
+    if (needsInternetStock && simBalance != null && simBalance < 1) {
+      toast.error("No SIMs left on hand — ask admin to assign more stock");
       return;
     }
 
@@ -101,6 +142,8 @@ export function SaleForm({ initial }: { initial: SaleFormInitial }) {
         isFinancing && installmentMonths ? Number(installmentMonths) : undefined,
       notes: notes.trim(),
       tcUserId: coordinator.tcUserId,
+      simSerial: needsInternetStock ? simSerial.trim() : undefined,
+      routerStockUnitId: needsInternetStock ? routerStockUnitId : undefined,
     });
     setSaving(false);
 
@@ -131,10 +174,52 @@ export function SaleForm({ initial }: { initial: SaleFormInitial }) {
       <FormField label="Product category">
         <OptionSelect
           value={productCategory}
-          onChange={(value) => setProductCategory(value as SaleProductCategory)}
+          onChange={(value) => {
+            setProductCategory(value as SaleProductCategory);
+            setSimSerial("");
+            setRouterStockUnitId(undefined);
+          }}
           options={PRODUCT_OPTIONS}
         />
       </FormField>
+      {needsInternetStock ? (
+        <>
+          <FormField
+            label="4G SIM serial"
+            htmlFor="sim-serial"
+            required
+            className="md:col-span-2"
+          >
+            <Input
+              id="sim-serial"
+              value={simSerial}
+              onChange={(event) => setSimSerial(event.target.value)}
+              placeholder="Enter the SIM serial given to the customer"
+              className="font-mono"
+              required
+              minLength={3}
+            />
+            <p className="text-xs text-muted-foreground">
+              {simBalanceLoading
+                ? "Checking SIM stock…"
+                : simBalance == null
+                  ? "Deducts one SIM from the seller's on-hand quantity balance."
+                  : simBalance < 1
+                    ? "No SIMs left on hand. Assign more stock before selling."
+                    : `${simBalance.toLocaleString()} SIM${simBalance === 1 ? "" : "s"} left on hand — this sale uses 1.`}
+            </p>
+          </FormField>
+          <div className="md:col-span-2">
+            <StockSerialPicker
+              label="Router serial (optional)"
+              typeKey="router"
+              value={routerStockUnitId}
+              holderUserId={coordinator.tcUserId}
+              onChange={(unit) => setRouterStockUnitId(unit?.id)}
+            />
+          </div>
+        </>
+      ) : null}
       <FormField label="Product name" htmlFor="product" className="md:col-span-2">
         <Input
           id="product"

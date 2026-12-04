@@ -1,4 +1,5 @@
 import type { ComplianceTone } from "@/types";
+import { currentMonthDateRange } from "@/lib/format/date-range";
 
 /** Query filters shared by the analytics dashboard (dates are `YYYY-MM-DD`). */
 export interface DashboardFilters {
@@ -63,7 +64,11 @@ export interface DashboardAnalytics {
   };
 }
 
-/** No date limits: the dashboard starts on all recorded activity. */
+/** Month-to-date by default (1st of this month → today). */
 export function defaultDashboardFilters(): DashboardFilters {
-  return {};
+  const { from, to } = currentMonthDateRange();
+  return {
+    dateFrom: from,
+    dateTo: to,
+  };
 }

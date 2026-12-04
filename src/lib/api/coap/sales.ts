@@ -26,6 +26,11 @@ export interface SaleInput {
   notes?: string;
   /** Required for Admin / Ops; the API forces the TC's own id for coordinators. */
   tcUserId?: string;
+  /** Legacy: pick an existing serialized SIM unit from holder stock. */
+  simStockUnitId?: string;
+  /** Preferred for quantity-tracked SIMs — serial entered at sale. */
+  simSerial?: string;
+  routerStockUnitId?: string;
 }
 
 const sales = createResourceClient<SaleListItem, SaleInput, SaleQuery>(

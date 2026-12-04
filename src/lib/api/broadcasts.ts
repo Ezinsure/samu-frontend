@@ -1,0 +1,246 @@
+import { apiRequest } from "@/lib/http/client";
+import { apiRequestList } from "@/lib/http/list";
+import { runMutation, type MutationResult } from "@/lib/http/mutation";
+import type { Paginated, SessionUser } from "@/types";
+
+export type BroadcastCampaignStatus =
+  | "draft"
+  | "queued"
+  | "processing"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
+export type AudiencePresetKey =
+  | "active_coas"
+  | "coa_zero_performance"
+  | "coa_positive_performance"
+  | "coa_at_risk"
+  | "active_tcs"
+  | "all_active_users"
+  | "selected_users";
+
+export type AudiencePresetGroup = "performance" | "roles" | "directory";
+
+export interface AudienceFilter {
+  preset: AudiencePresetKey;
+  userIds?: string[];
+}
+
+export interface BroadcastPlaceholder {
+  key: string;
+  label: string;
+  example: string;
+}
+
+export interface AudiencePresetMeta {
+  key: AudiencePresetKey;
+  label: string;
+  description: string;
+  needsMonth: boolean;
+  allowsUserPick: boolean;
+  group?: AudiencePresetGroup;
+}
+
+export interface BroadcastEmailTemplate {
+  key: string;
+  label: string;
+  description: string;
+  category: "performance" | "warning" | "general";
+  suggestedAudience: AudiencePresetKey;
+  subject: string;
+  body: string;
+}
+
+export interface BroadcastMeta {
+  placeholders: BroadcastPlaceholder[];
+  audiencePresets: AudiencePresetMeta[];
+  templates: BroadcastEmailTemplate[];
+  defaultTemplateKey: string;
+  /** @deprecated prefer templates */
+  defaultSubject: string;
+  defaultBody: string;
+}
+
+export interface BroadcastSelectableUser {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  roleLabel: string;
+  workingDistrict?: string;
+}
+
+export type BroadcastPeriodType = "month" | "week";
+
+export interface BroadcastPeriodInput {
+  periodType: BroadcastPeriodType;
+  month?: string;
+  week?: string;
+}
+
+export interface BroadcastCampaign {
+  id: string;
+  subject: string;
+  bodyTemplate: string;
+  templateKey: string;
+  templateLabel?: string;
+  audienceFilter: AudienceFilter | unknown;
+  month: string;
+  periodType?: BroadcastPeriodType;
+  week?: string;
+  status: BroadcastCampaignStatus;
+  totalRecipients: number;
+  sentCount: number;
+  failedCount: number;
+  skippedCount: number;
+  startedAt?: string;
+  completedAt?: string;
+  createdAt: string;
+  createdBy: { id: string; name: string; email: string };
+}
+
+export interface BroadcastDelivery {
+  id: string;
+  toEmail: string;
+  subject: string;
+  status: string;
+  attempts: number;
+  errorMessage?: string;
+  sentAt?: string;
+  body?: string;
+  recipientRole?: string;
+  toUser: { id: string; name: string; role: string };
+}
+
+export interface BroadcastPreview {
+  recipient: {
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    workingDistrict?: string;
+  };
+  audienceCount: number;
+  subject: string;
+  text: string;
+  html: string;
+  vars: Record<string, string>;
+}
+
+export interface AudienceResolveResult {
+  count: number;
+  sample: Array<{
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    workingDistrict?: string;
+  }>;
+}
+
+export function canManageBroadcasts(viewer?: SessionUser | null) {
+  return (
+    viewer?.role === "ADMIN" || viewer?.role === "OPERATIONS_MANAGER"
+  );
+}
+
+export function getBroadcastMeta(): Promise<BroadcastMeta> {
+  return apiRequest<BroadcastMeta>("/broadcasts/meta");
+}
+
+export function listBroadcastUsers(): Promise<BroadcastSelectableUser[]> {
+  return apiRequest<BroadcastSelectableUser[]>("/broadcasts/users");
+}
+
+export function listBroadcasts(query: {
+  page?: number;
+  pageSize?: number;
+} = {}): Promise<Paginated<BroadcastCampaign>> {
+  return apiRequestList<BroadcastCampaign>("/broadcasts", { query });
+}
+
+export function resolveBroadcastAudience(
+  input: BroadcastPeriodInput & {
+    audienceFilter: AudienceFilter;
+  },
+): Promise<AudienceResolveResult> {
+  return apiRequest<AudienceResolveResult>("/broadcasts/resolve-audience", {
+    method: "POST",
+    body: input,
+  });
+}
+
+export function previewBroadcast(
+  input: BroadcastPeriodInput & {
+    subject: string;
+    bodyTemplate: string;
+    audienceFilter?: AudienceFilter;
+    previewUserId?: string;
+  },
+): Promise<BroadcastPreview> {
+  return apiRequest<BroadcastPreview>("/broadcasts/preview", {
+    method: "POST",
+    body: input,
+  });
+}
+
+export function createBroadcast(
+  input: BroadcastPeriodInput & {
+    subject: string;
+    bodyTemplate: string;
+    templateKey?: string;
+    audienceFilter: AudienceFilter;
+    previewUserId?: string;
+    sendNow?: boolean;
+  },
+): Promise<MutationResult<BroadcastCampaign>> {
+  return runMutation(() =>
+    apiRequest<BroadcastCampaign>("/broadcasts", {
+      method: "POST",
+      body: input,
+    }),
+  );
+}
+
+export function getBroadcast(id: string): Promise<BroadcastCampaign> {
+  return apiRequest(`/broadcasts/${encodeURIComponent(id)}`);
+}
+
+export function listBroadcastDeliveries(
+  campaignId: string,
+  query: { page?: number; pageSize?: number } = {},
+): Promise<Paginated<BroadcastDelivery>> {
+  return apiRequestList<BroadcastDelivery>(
+    `/broadcasts/${encodeURIComponent(campaignId)}/deliveries`,
+    { query },
+  );
+}
+
+export function processBroadcast(
+  id: string,
+): Promise<MutationResult<BroadcastCampaign>> {
+  return runMutation(() =>
+    apiRequest<BroadcastCampaign>(
+      `/broadcasts/${encodeURIComponent(id)}/process`,
+      { method: "POST" },
+    ),
+  );
+}
+
+export function audienceFilterLabel(
+  filter: AudienceFilter | unknown,
+  presets: AudiencePresetMeta[] = [],
+): string {
+  if (!filter || typeof filter !== "object") return "Custom audience";
+  const preset = (filter as AudienceFilter).preset;
+  const meta = presets.find((p) => p.key === preset);
+  if (meta) {
+    if (preset === "selected_users") {
+      const count = (filter as AudienceFilter).userIds?.length ?? 0;
+      return `${meta.label} (${count})`;
+    }
+    return meta.label;
+  }
+  return preset ? String(preset).replace(/_/g, " ") : "Custom audience";
+}

@@ -27,6 +27,11 @@
 .DS_Store
 *.pem
 
+# Local AI / agent tooling docs (not part of the product)
+AGENTS.md
+CLAUDE.md
+.claude/
+
 # debug
 npm-debug.log*
 yarn-debug.log*
