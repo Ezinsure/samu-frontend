@@ -24,6 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   audienceFilterLabel,
   canManageBroadcasts,
+  type BroadcastPeriodType,
   createBroadcast,
   getBroadcastMeta,
   listBroadcastDeliveries,
@@ -62,6 +63,20 @@ function previousMonth(): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
+function currentIsoWeek(): string {
+  const now = new Date();
+  const target = new Date(
+    Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()),
+  );
+  const day = target.getUTCDay() || 7;
+  target.setUTCDate(target.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(target.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(
+    ((target.getTime() - yearStart.getTime()) / 86400000 + 1) / 7,
+  );
+  return `${target.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+
 function formatMonthLabel(value: string): string {
   const [yRaw, mRaw] = value.split("-");
   if (!yRaw || !mRaw) return value;
@@ -74,8 +89,20 @@ function formatMonthLabel(value: string): string {
   });
 }
 
+function formatWeekLabel(value: string): string {
+  const match = /^(\d{4})-W(\d{2})$/.exec(value);
+  if (!match) return value;
+  return `ISO week ${Number(match[2])} · ${match[1]}`;
+}
+
 function defaultMonthForTemplate(template: BroadcastEmailTemplate): string {
   return template.category === "general" ? currentMonth() : previousMonth();
+}
+
+function defaultPeriodTypeForTemplate(
+  template: BroadcastEmailTemplate,
+): "month" | "week" {
+  return template.key === "weekly_performance_reminder" ? "week" : "month";
 }
 
 function campaignStatusTone(status: BroadcastCampaign["status"]): StatusTone {
@@ -129,7 +156,10 @@ export default function BroadcastsPage() {
   const [meta, setMeta] = useState<BroadcastMeta | null>(null);
   const [directory, setDirectory] = useState<BroadcastSelectableUser[]>([]);
 
+  const [periodType, setPeriodType] =
+    useState<BroadcastPeriodType>("month");
   const [month, setMonth] = useState(previousMonth);
+  const [week, setWeek] = useState(currentIsoWeek);
   const [templateKey, setTemplateKey] = useState("monthly_coa_performance");
   const [templateCategory, setTemplateCategory] = useState<
     "all" | BroadcastEmailTemplate["category"]
@@ -218,12 +248,24 @@ export default function BroadcastsPage() {
     return counts;
   }, [meta]);
 
+  const periodPayload = useMemo(
+    () =>
+      periodType === "week"
+        ? { periodType: "week" as const, week }
+        : { periodType: "month" as const, month },
+    [periodType, month, week],
+  );
+
   function applyTemplate(template: BroadcastEmailTemplate) {
     setTemplateKey(template.key);
     setSubject(template.subject);
     setBodyTemplate(template.body);
     setPreset(template.suggestedAudience);
+    setPeriodType(defaultPeriodTypeForTemplate(template));
     setMonth(defaultMonthForTemplate(template));
+    if (template.key === "weekly_performance_reminder") {
+      setWeek(currentIsoWeek());
+    }
     if (template.suggestedAudience !== "selected_users") {
       setSelectedUserIds([]);
     }
@@ -348,7 +390,7 @@ export default function BroadcastsPage() {
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setAudienceLoading(true);
-      void resolveBroadcastAudience({ month, audienceFilter })
+      void resolveBroadcastAudience({ ...periodPayload, audienceFilter })
         .then((data) => {
           if (!cancelled) setAudience(data);
         })
@@ -369,7 +411,13 @@ export default function BroadcastsPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [canManage, month, audienceFilter, preset, selectedUserIds.length]);
+  }, [
+    canManage,
+    periodPayload,
+    audienceFilter,
+    preset,
+    selectedUserIds.length,
+  ]);
 
   if (user && !canManage) return <PermissionDenied />;
 
@@ -410,7 +458,7 @@ export default function BroadcastsPage() {
     setBusy(true);
     try {
       const data = await previewBroadcast({
-        month,
+        ...periodPayload,
         subject: subject.trim(),
         bodyTemplate: bodyTemplate.trim(),
         audienceFilter,
@@ -443,7 +491,7 @@ export default function BroadcastsPage() {
   async function confirmSend() {
     setBusy(true);
     const result = await createBroadcast({
-      month,
+      ...periodPayload,
       subject: subject.trim(),
       bodyTemplate: bodyTemplate.trim(),
       templateKey,
@@ -490,7 +538,9 @@ export default function BroadcastsPage() {
           <p className="text-xs text-muted-foreground">
             {row.templateLabel ?? row.templateKey} ·{" "}
             {audienceFilterLabel(row.audienceFilter, meta?.audiencePresets)} ·{" "}
-            {row.month}
+            {row.periodType === "week" && row.week
+              ? formatWeekLabel(row.week)
+              : row.month}
           </p>
         </div>
       ),
@@ -737,32 +787,67 @@ export default function BroadcastsPage() {
                 <section className="space-y-4 rounded-[var(--radius-lg)] border border-border bg-surface p-5 shadow-[var(--samu-shadow-card)]">
                   <div>
                     <h2 className="text-base font-semibold">
-                      Performance period
+                      Reporting period
                     </h2>
                     <p className="text-sm text-muted-foreground">
-                      Choose the month the email is about — not the day you
-                      send it. Example: in December you can send November
-                      results.
+                      Choose whether this email refers to a calendar month or
+                      an ISO week. Performance audiences still evaluate against
+                      the related month.
                     </p>
                   </div>
-                  <div className="grid gap-4 sm:grid-cols-[minmax(12rem,16rem)_1fr]">
+                  <div className="grid gap-4 sm:grid-cols-[minmax(12rem,16rem)_minmax(12rem,16rem)_1fr]">
                     <div className="space-y-1.5">
-                      <Label htmlFor="broadcast-month">Month</Label>
-                      <Input
-                        id="broadcast-month"
-                        type="month"
-                        value={month}
+                      <Label htmlFor="broadcast-period-type">Period type</Label>
+                      <select
+                        id="broadcast-period-type"
+                        className={selectClass}
+                        value={periodType}
                         onChange={(e) => {
-                          setMonth(e.target.value);
+                          setPeriodType(e.target.value as BroadcastPeriodType);
                           setPreview(null);
                         }}
-                      />
+                      >
+                        <option value="month">Month</option>
+                        <option value="week">Week</option>
+                      </select>
                     </div>
+                    {periodType === "month" ? (
+                      <div className="space-y-1.5">
+                        <Label htmlFor="broadcast-month">Month</Label>
+                        <Input
+                          id="broadcast-month"
+                          type="month"
+                          value={month}
+                          onChange={(e) => {
+                            setMonth(e.target.value);
+                            setPreview(null);
+                          }}
+                        />
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        <Label htmlFor="broadcast-week">Week</Label>
+                        <Input
+                          id="broadcast-week"
+                          type="week"
+                          value={week}
+                          onChange={(e) => {
+                            setWeek(e.target.value);
+                            setPreview(null);
+                          }}
+                        />
+                      </div>
+                    )}
                     <div className="flex flex-col justify-end rounded-md border border-dashed border-border bg-muted/20 px-3 py-2.5 text-sm">
-                      <p className="font-medium">{formatMonthLabel(month)}</p>
+                      <p className="font-medium">
+                        {periodType === "week"
+                          ? formatWeekLabel(week)
+                          : formatMonthLabel(month)}
+                      </p>
                       <p className="text-xs text-muted-foreground">
-                        Used for {"{month}"} placeholders, performance figures,
-                        and audiences like 0% or at-risk COAs.
+                        {periodType === "week"
+                          ? "Week labels use {week_label}; attainment still uses the week’s calendar month."
+                          : "Used for {month} placeholders, performance figures, and audiences like 0% or above-0% COAs."}
                       </p>
                     </div>
                   </div>
