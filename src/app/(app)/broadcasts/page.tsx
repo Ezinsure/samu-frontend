@@ -170,6 +170,25 @@ export default function BroadcastsPage() {
     [meta, preset],
   );
 
+  const audiencePresetGroups = useMemo(() => {
+    const presets = meta?.audiencePresets ?? [];
+    const order: Array<{
+      key: "performance" | "roles" | "directory" | "other";
+      label: string;
+    }> = [
+      { key: "performance", label: "Performance" },
+      { key: "roles", label: "Roles" },
+      { key: "directory", label: "Directory" },
+      { key: "other", label: "Other" },
+    ];
+    return order
+      .map((group) => ({
+        ...group,
+        presets: presets.filter((p) => (p.group ?? "other") === group.key),
+      }))
+      .filter((group) => group.presets.length > 0);
+  }, [meta]);
+
   const activeTemplate = useMemo(
     () => meta?.templates.find((t) => t.key === templateKey),
     [meta, templateKey],
@@ -769,10 +788,14 @@ export default function BroadcastsPage() {
                         setPreview(null);
                       }}
                     >
-                      {meta.audiencePresets.map((p) => (
-                        <option key={p.key} value={p.key}>
-                          {p.label}
-                        </option>
+                      {audiencePresetGroups.map((group) => (
+                        <optgroup key={group.key} label={group.label}>
+                          {group.presets.map((p) => (
+                            <option key={p.key} value={p.key}>
+                              {p.label}
+                            </option>
+                          ))}
+                        </optgroup>
                       ))}
                     </select>
                     <p className="text-xs text-muted-foreground">
