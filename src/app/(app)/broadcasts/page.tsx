@@ -980,8 +980,13 @@ export default function BroadcastsPage() {
                       <span className="font-medium text-foreground">
                         {activeTemplate?.label ?? "selected template"}
                       </span>
-                      . Edit freely — blank lines become paragraphs. Insert
-                      placeholders where personal data should appear.
+                      . Edit freely — blank lines become paragraphs. Use{" "}
+                      <span className="font-mono">**bold**</span> for emphasis
+                      and styled tokens like{" "}
+                      <span className="font-mono">
+                        {"{overall_percent_styled}"}
+                      </span>{" "}
+                      for colored performance numbers in the HTML email.
                     </p>
                   </div>
 
@@ -1030,7 +1035,8 @@ export default function BroadcastsPage() {
                     </div>
                     <p className="text-xs text-muted-foreground">
                       Tip: click a token to insert it at the cursor. Subject
-                      also supports the same tokens.
+                      stays plain text (inbox clients ignore HTML there). Body
+                      supports **bold** and colored {"{…_styled}"} metrics.
                     </p>
                   </div>
 
