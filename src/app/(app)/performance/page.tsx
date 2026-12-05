@@ -288,11 +288,17 @@ export default function CoaPerformanceLogPage() {
     if (client.variantKey && client.variantKey !== "sim") {
       bits.push(client.variantKey.toUpperCase());
     }
-    if (client.phone) bits.push(client.phone);
+    if (client.phone) bits.push(`Client ${client.phone}`);
+    const data = client.data ?? {};
+    if (
+      typeof data.fourGServiceNumber === "string" &&
+      data.fourGServiceNumber
+    ) {
+      bits.push(`4G ${data.fourGServiceNumber}`);
+    }
     if (client.nidNumber) bits.push(`NID ${client.nidNumber}`);
     if (client.accountRef) bits.push(`Acc ${client.accountRef}`);
-    if (client.simNumber) bits.push(`SIM ${client.simNumber}`);
-    const data = client.data ?? {};
+    if (client.simNumber) bits.push(`Serial ${client.simNumber}`);
     const docs = clientDocEntries(data);
     if (docs.length) bits.push(`${docs.length} doc${docs.length > 1 ? "s" : ""}`);
     if (typeof data.routerSerial === "string" && data.routerSerial) {

@@ -62,11 +62,11 @@ const emptyClient = (): ClientFormRow => ({
 
 const FIELD_LABELS: Record<ClientFormField, string> = {
   fullName: "Full name",
-  phone: "Phone",
+  phone: "Client phone number",
   email: "Email",
   nidNumber: "National ID",
   accountRef: "Bank account number",
-  simNumber: "4G SIM serial",
+  simNumber: "SIM serial",
 };
 
 interface LogClientsDialogProps {
