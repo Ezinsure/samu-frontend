@@ -529,10 +529,14 @@ export default function AdminCoaPerformancePage() {
             <p className="font-medium">{row.fullName}</p>
             <p className="text-xs text-muted-foreground">
               {[
-                row.phone,
+                row.phone ? `Client ${row.phone}` : null,
+                typeof row.data?.fourGServiceNumber === "string" &&
+                row.data.fourGServiceNumber
+                  ? `4G ${row.data.fourGServiceNumber}`
+                  : null,
                 row.email,
                 row.accountRef,
-                row.simNumber ? `SIM ${row.simNumber}` : null,
+                row.simNumber ? `Serial ${row.simNumber}` : null,
               ]
                 .filter(Boolean)
                 .join(" · ") || "—"}
@@ -947,11 +951,17 @@ export default function AdminCoaPerformancePage() {
                             if (c.variantKey && c.variantKey !== "sim") {
                               bits.push(c.variantKey.toUpperCase());
                             }
-                            if (c.phone) bits.push(c.phone);
+                            if (c.phone) bits.push(`Client ${c.phone}`);
+                            if (
+                              typeof data.fourGServiceNumber === "string" &&
+                              data.fourGServiceNumber
+                            ) {
+                              bits.push(`4G ${data.fourGServiceNumber}`);
+                            }
                             if (c.email) bits.push(c.email);
                             if (c.nidNumber) bits.push(`NID ${c.nidNumber}`);
                             if (c.accountRef) bits.push(`Acc ${c.accountRef}`);
-                            if (c.simNumber) bits.push(`SIM ${c.simNumber}`);
+                            if (c.simNumber) bits.push(`Serial ${c.simNumber}`);
                             if (c.completionStatus === "incomplete") {
                               bits.push("Incomplete");
                             }
