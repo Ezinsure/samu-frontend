@@ -232,6 +232,10 @@ export interface SaleRecord {
   notes?: string;
   simStockUnitId?: string;
   routerStockUnitId?: string;
+  variantKey?: string;
+  evidenceData?: Record<string, unknown>;
+  performanceEntryId?: string;
+  evidenceClientId?: string;
   customerReturnedAt?: string;
   customerReturnReason?: string;
 }

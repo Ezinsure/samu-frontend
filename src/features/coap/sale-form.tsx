@@ -1,14 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { FormField } from "@/components/shared/form-field";
 import { OptionSelect } from "@/components/shared/option-select";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { StockSerialPicker } from "@/features/inventory/stock-serial-picker";
-import { createSale, getStockBalances } from "@/lib/api";
+import {
+  VariantEvidenceFields,
+  type VariantEvidenceFieldsHandle,
+} from "@/features/coa-performance/variant-evidence-fields";
+import { createSale, getCoaMetrics } from "@/lib/api";
+import type { CoaMetric, CoaMetricVariant } from "@/lib/api/coa-metrics";
 import {
   DEFAULT_GEO,
   SALE_PRODUCT_LABELS,
@@ -34,6 +38,14 @@ const DEFAULT_PRODUCT_BY_SERVICE: Record<ServiceLine, SaleProductCategory> = {
   insurance: "insurance_policy",
 };
 
+function metricKeyForProduct(
+  productCategory: SaleProductCategory,
+): string | null {
+  if (productCategory === "internet_4g") return "internet_subscriptions";
+  if (productCategory === "smartphone") return "smartphone_installments";
+  return null;
+}
+
 export interface SaleFormInitial {
   serviceLine: ServiceLine;
   customerName?: string;
@@ -48,6 +60,7 @@ export function SaleForm({ initial }: { initial: SaleFormInitial }) {
   const router = useRouter();
   const options = useCoapOptions();
   const coordinator = useCoordinatorChoice(options.data?.coordinators);
+  const evidenceRef = useRef<VariantEvidenceFieldsHandle>(null);
 
   const [serviceLine, setServiceLine] = useState<ServiceLine>(
     initial.serviceLine,
@@ -67,45 +80,62 @@ export function SaleForm({ initial }: { initial: SaleFormInitial }) {
   const [deposit, setDeposit] = useState("");
   const [installmentMonths, setInstallmentMonths] = useState("");
   const [notes, setNotes] = useState("");
-  const [simSerial, setSimSerial] = useState("");
-  const [routerStockUnitId, setRouterStockUnitId] = useState<
-    string | undefined
-  >();
   const [saving, setSaving] = useState(false);
-  const [simBalance, setSimBalance] = useState<number | null>(null);
-  const [simBalanceLoading, setSimBalanceLoading] = useState(false);
 
-  const isFinancing = serviceLine === "device_financing";
-  const needsInternetStock = productCategory === "internet_4g";
+  const [metrics, setMetrics] = useState<CoaMetric[]>([]);
+  const [variantKey, setVariantKey] = useState<string>("");
+
+  const needsEvidence =
+    productCategory === "internet_4g" || productCategory === "smartphone";
+  const metricKey = metricKeyForProduct(productCategory);
+
+  const metric = useMemo(
+    () => metrics.find((m) => m.key === metricKey) ?? null,
+    [metrics, metricKey],
+  );
+
+  const variants = useMemo(
+    () => (metric?.variants ?? []).filter((v) => v.enabled),
+    [metric],
+  );
+
+  const selectedVariant: CoaMetricVariant | null = useMemo(
+    () => variants.find((v) => v.key === variantKey) ?? null,
+    [variants, variantKey],
+  );
 
   useEffect(() => {
-    if (!needsInternetStock) {
-      setSimBalance(null);
-      return;
-    }
     let cancelled = false;
-    setSimBalanceLoading(true);
-    void getStockBalances({ typeKey: "sim_4g", mine: true })
+    void getCoaMetrics()
       .then((rows) => {
-        if (cancelled) return;
-        setSimBalance(rows[0]?.quantity ?? 0);
+        if (!cancelled) setMetrics(rows);
       })
       .catch(() => {
-        if (!cancelled) setSimBalance(null);
-      })
-      .finally(() => {
-        if (!cancelled) setSimBalanceLoading(false);
+        if (!cancelled) setMetrics([]);
       });
     return () => {
       cancelled = true;
     };
-  }, [needsInternetStock]);
+  }, []);
+
+  useEffect(() => {
+    if (!needsEvidence) {
+      setVariantKey("");
+      return;
+    }
+    if (productCategory === "smartphone") {
+      setVariantKey("instalment");
+      return;
+    }
+    // Prefer sim as default for internet.
+    const preferred =
+      variants.find((v) => v.key === "sim")?.key ?? variants[0]?.key ?? "";
+    setVariantKey(preferred);
+  }, [needsEvidence, productCategory, variants]);
 
   function changeService(next: ServiceLine) {
     setServiceLine(next);
     setProductCategory(DEFAULT_PRODUCT_BY_SERVICE[next]);
-    setSimSerial("");
-    setRouterStockUnitId(undefined);
   }
 
   async function onSubmit(event: React.FormEvent) {
@@ -114,13 +144,25 @@ export function SaleForm({ initial }: { initial: SaleFormInitial }) {
       toast.error("Select the coordinator who made this sale");
       return;
     }
-    if (needsInternetStock && simSerial.trim().length < 3) {
-      toast.error("Enter the 4G SIM serial sold to this customer");
-      return;
-    }
-    if (needsInternetStock && simBalance != null && simBalance < 1) {
-      toast.error("No SIMs left on hand — ask admin to assign more stock");
-      return;
+
+    let evidencePayload:
+      | ReturnType<VariantEvidenceFieldsHandle["buildClient"]>
+      | undefined;
+    if (needsEvidence) {
+      if (!variantKey || !selectedVariant) {
+        toast.error("Choose a logging option for this product");
+        return;
+      }
+      const error = evidenceRef.current?.validate() ?? "Evidence form not ready";
+      if (error) {
+        toast.error(error);
+        return;
+      }
+      if (evidenceRef.current?.busy) {
+        toast.error("Wait for uploads to finish");
+        return;
+      }
+      evidencePayload = evidenceRef.current!.buildClient();
     }
 
     setSaving(true);
@@ -139,11 +181,15 @@ export function SaleForm({ initial }: { initial: SaleFormInitial }) {
       onboardingId: initial.onboardingId,
       depositRwf: isFinancing && deposit ? Number(deposit) : undefined,
       installmentMonths:
-        isFinancing && installmentMonths ? Number(installmentMonths) : undefined,
+        isFinancing && installmentMonths
+          ? Number(installmentMonths)
+          : undefined,
       notes: notes.trim(),
       tcUserId: coordinator.tcUserId,
-      simSerial: needsInternetStock ? simSerial.trim() : undefined,
-      routerStockUnitId: needsInternetStock ? routerStockUnitId : undefined,
+      variantKey: needsEvidence ? variantKey : undefined,
+      evidence: evidencePayload,
+      // Prefer evidence serial; keeps legacy sale binding path as a fallback.
+      simSerial: evidencePayload?.simNumber,
     });
     setSaving(false);
 
@@ -155,10 +201,17 @@ export function SaleForm({ initial }: { initial: SaleFormInitial }) {
     router.push(`/sales/${result.data.id}`);
   }
 
+  const isFinancing = serviceLine === "device_financing";
+
+  const variantOptions = variants.map((v) => ({
+    value: v.key,
+    label: v.label,
+  }));
+
   return (
     <FormShell
       title="Record sale"
-      description="Log a completed sale and the customer who bought it."
+      description="Log a completed sale and the customer who bought it. Internet and smartphone sales also write COA performance evidence."
       cardTitle="Sale details"
       backHref="/sales"
       submitLabel="Save sale"
@@ -176,50 +229,50 @@ export function SaleForm({ initial }: { initial: SaleFormInitial }) {
           value={productCategory}
           onChange={(value) => {
             setProductCategory(value as SaleProductCategory);
-            setSimSerial("");
-            setRouterStockUnitId(undefined);
           }}
           options={PRODUCT_OPTIONS}
         />
       </FormField>
-      {needsInternetStock ? (
+
+      {needsEvidence ? (
         <>
-          <FormField
-            label="4G SIM serial"
-            htmlFor="sim-serial"
-            required
-            className="md:col-span-2"
-          >
-            <Input
-              id="sim-serial"
-              value={simSerial}
-              onChange={(event) => setSimSerial(event.target.value)}
-              placeholder="Enter the SIM serial given to the customer"
-              className="font-mono"
+          {productCategory === "internet_4g" && variantOptions.length > 0 ? (
+            <FormField
+              label="Activation type"
+              className="md:col-span-2"
               required
-              minLength={3}
-            />
-            <p className="text-xs text-muted-foreground">
-              {simBalanceLoading
-                ? "Checking SIM stock…"
-                : simBalance == null
-                  ? "Deducts one SIM from the seller's on-hand quantity balance."
-                  : simBalance < 1
-                    ? "No SIMs left on hand. Assign more stock before selling."
-                    : `${simBalance.toLocaleString()} SIM${simBalance === 1 ? "" : "s"} left on hand — this sale uses 1.`}
-            </p>
-          </FormField>
-          <div className="md:col-span-2">
-            <StockSerialPicker
-              label="Router serial (optional)"
-              typeKey="router"
-              value={routerStockUnitId}
+            >
+              <OptionSelect
+                value={variantKey}
+                onChange={setVariantKey}
+                options={variantOptions}
+              />
+              {selectedVariant?.description ? (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {selectedVariant.description}
+                </p>
+              ) : null}
+            </FormField>
+          ) : null}
+
+          {selectedVariant ? (
+            <VariantEvidenceFields
+              key={selectedVariant.key}
+              ref={evidenceRef}
+              schema={selectedVariant.fieldSchema}
+              variantKey={selectedVariant.key}
               holderUserId={coordinator.tcUserId}
-              onChange={(unit) => setRouterStockUnitId(unit?.id)}
+              initialFullName={customerName}
+              initialPhone={customerPhone}
             />
-          </div>
+          ) : (
+            <p className="md:col-span-2 text-sm text-muted-foreground">
+              Loading evidence fields…
+            </p>
+          )}
         </>
       ) : null}
+
       <FormField label="Product name" htmlFor="product" className="md:col-span-2">
         <Input
           id="product"
@@ -248,22 +301,48 @@ export function SaleForm({ initial }: { initial: SaleFormInitial }) {
           required
         />
       </FormField>
-      <FormField label="Customer name" htmlFor="cname">
-        <Input
-          id="cname"
-          value={customerName}
-          onChange={(event) => setCustomerName(event.target.value)}
-          required
-        />
-      </FormField>
-      <FormField label="Customer phone" htmlFor="cphone">
-        <Input
-          id="cphone"
-          value={customerPhone}
-          onChange={(event) => setCustomerPhone(event.target.value)}
-          required
-        />
-      </FormField>
+
+      {!needsEvidence ? (
+        <>
+          <FormField label="Customer name" htmlFor="cname">
+            <Input
+              id="cname"
+              value={customerName}
+              onChange={(event) => setCustomerName(event.target.value)}
+              required
+            />
+          </FormField>
+          <FormField label="Customer phone" htmlFor="cphone">
+            <Input
+              id="cphone"
+              value={customerPhone}
+              onChange={(event) => setCustomerPhone(event.target.value)}
+              required
+            />
+          </FormField>
+        </>
+      ) : (
+        // Keep commercial customer fields in sync for sale row + evidence fallback.
+        <>
+          <FormField label="Customer name (sale record)" htmlFor="cname">
+            <Input
+              id="cname"
+              value={customerName}
+              onChange={(event) => setCustomerName(event.target.value)}
+              required
+            />
+          </FormField>
+          <FormField label="Customer phone (sale record)" htmlFor="cphone">
+            <Input
+              id="cphone"
+              value={customerPhone}
+              onChange={(event) => setCustomerPhone(event.target.value)}
+              required
+            />
+          </FormField>
+        </>
+      )}
+
       <FormField label="Sold on" htmlFor="sold">
         <Input
           id="sold"
