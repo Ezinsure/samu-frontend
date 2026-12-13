@@ -79,6 +79,8 @@ interface AssignDialogProps {
   selectedUnits?: StockUnit[];
   defaultTypeKey?: string;
   onCompleted: () => void;
+  /** Warehouse = Admin/Ops office stock. Holder = TC/COA on-hand peer transfer. */
+  source?: "warehouse" | "holder";
 }
 
 export function AssignDialog({
@@ -88,7 +90,9 @@ export function AssignDialog({
   selectedUnits = [],
   defaultTypeKey,
   onCompleted,
+  source = "warehouse",
 }: AssignDialogProps) {
+  const peer = source === "holder";
   const enabledTypes = useMemo(
     () => types.filter((t) => t.enabled),
     [types],
@@ -221,14 +225,17 @@ export function AssignDialog({
       const result = await getStockUnits({
         page,
         pageSize: PAGE_SIZE,
-        status: "in_warehouse",
+        status: peer ? "with_holder" : "in_warehouse",
         typeKey,
         search: debouncedSearch || undefined,
+        mine: peer ? true : undefined,
       });
       setAvailable(result.data);
       setAvailableTotal(result.total);
     } catch (err) {
-      toast.error("Could not load warehouse serials", {
+      toast.error(
+        peer ? "Could not load your on-hand serials" : "Could not load warehouse serials",
+        {
         description: err instanceof Error ? err.message : undefined,
       });
       setAvailable([]);
@@ -236,7 +243,7 @@ export function AssignDialog({
     } finally {
       setLoadingAvailable(false);
     }
-  }, [open, mode, typeKey, page, debouncedSearch, quantityTracked]);
+  }, [open, mode, typeKey, page, debouncedSearch, quantityTracked, peer]);
 
   useEffect(() => {
     void loadSerialPage();
@@ -253,23 +260,30 @@ export function AssignDialog({
     let cancelled = false;
     setLoadingWarehouseQty(true);
     void Promise.all([
-      getStockBalances({ typeKey }),
+      getStockBalances({ typeKey, mine: peer ? true : undefined }),
       getStockUnits({
         page: 1,
         pageSize: 1,
-        status: "in_warehouse",
+        status: peer ? "with_holder" : "in_warehouse",
         typeKey,
+        mine: peer ? true : undefined,
       }),
     ])
       .then(([balances, units]) => {
         if (cancelled) return;
-        const warehouse = balances.find((b) => b.scope === "warehouse");
-        setWarehouseQty(warehouse?.quantity ?? 0);
+        const row = peer
+          ? balances.find((b) => b.scope === "mine")
+          : balances.find((b) => b.scope === "warehouse");
+        setWarehouseQty(row?.quantity ?? 0);
         setLegacySerialCount(units.total);
       })
       .catch((err) => {
         if (cancelled) return;
-        toast.error("Could not load warehouse SIM balance", {
+        toast.error(
+          peer
+            ? "Could not load your SIM balance"
+            : "Could not load warehouse SIM balance",
+          {
           description: err instanceof Error ? err.message : undefined,
         });
         setWarehouseQty(null);
@@ -282,7 +296,7 @@ export function AssignDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, typeKey, quantityTracked]);
+  }, [open, typeKey, quantityTracked, peer]);
 
   // Serialized quick quantity: preview FIFO serials (oldest first) — assign uses typeKey+quantity.
   useEffect(() => {
@@ -297,9 +311,10 @@ export function AssignDialog({
       void getStockUnits({
         page: 1,
         pageSize: Math.min(200, qtyNumber),
-        status: "in_warehouse",
+        status: peer ? "with_holder" : "in_warehouse",
         typeKey,
         sort: "oldest",
+        mine: peer ? true : undefined,
       })
         .then((result) => {
           if (cancelled) return;
@@ -321,7 +336,7 @@ export function AssignDialog({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [open, mode, typeKey, qtyNumber, quantityTracked]);
+  }, [open, mode, typeKey, qtyNumber, quantityTracked, peer]);
 
   const pageIds = useMemo(() => available.map((u) => u.id), [available]);
   const allOnPageSelected =
@@ -404,12 +419,18 @@ export function AssignDialog({
 
     if (quantityTracked) {
       if (warehouseQty == null || warehouseQty < 1) {
-        toast.error("No warehouse SIMs available for this type");
+        toast.error(
+          peer
+            ? "No SIMs on hand for this type"
+            : "No warehouse SIMs available for this type",
+        );
         return;
       }
       if (qtyNumber > warehouseQty) {
         toast.error(
-          `Only ${warehouseQty} SIM${warehouseQty === 1 ? "" : "s"} available in warehouse`,
+          peer
+            ? `Only ${warehouseQty} SIM${warehouseQty === 1 ? "" : "s"} on hand`
+            : `Only ${warehouseQty} SIM${warehouseQty === 1 ? "" : "s"} available in warehouse`,
         );
         return;
       }
@@ -420,6 +441,7 @@ export function AssignDialog({
         typeKey,
         quantity: qtyNumber,
         note: note.trim() || undefined,
+        reasonCode: peer ? "peer_assign" : undefined,
       });
       setSaving(false);
 
@@ -438,18 +460,28 @@ export function AssignDialog({
     }
 
     if (mode === "serials" && picked.size === 0) {
-      toast.error("Select at least one serial from warehouse stock");
+      toast.error(
+        peer
+          ? "Select at least one serial from your on-hand stock"
+          : "Select at least one serial from warehouse stock",
+      );
       return;
     }
 
     if (mode === "quantity") {
       if (qtyPreview.length === 0) {
-        toast.error("No warehouse units available for this type");
+        toast.error(
+          peer
+            ? "No on-hand units available for this type"
+            : "No warehouse units available for this type",
+        );
         return;
       }
       if (qtyPreview.length < qtyNumber) {
         toast.error(
-          `Only ${qtyPreview.length} warehouse unit(s) available for this type`,
+          peer
+            ? `Only ${qtyPreview.length} on-hand unit(s) available for this type`
+            : `Only ${qtyPreview.length} warehouse unit(s) available for this type`,
         );
         return;
       }
@@ -470,6 +502,7 @@ export function AssignDialog({
             typeKey,
             quantity: qtyNumber,
             note: note.trim() || undefined,
+            reasonCode: peer ? "peer_assign" : undefined,
           })
         : await createStockAssignment({
             toUserId,
@@ -478,6 +511,7 @@ export function AssignDialog({
                 ? [...picked.keys()]
                 : (pastePreview?.readyUnitIds ?? []),
             note: note.trim() || undefined,
+            reasonCode: peer ? "peer_assign" : undefined,
           });
     setSaving(false);
 
@@ -511,11 +545,17 @@ export function AssignDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Assign devices</DialogTitle>
+          <DialogTitle>
+            {peer ? "Transfer stock" : "Assign devices"}
+          </DialogTitle>
           <DialogDescription>
-            {quantityTracked
-              ? "Assign a quantity of SIMs to a TC or COA. Serials are entered when they sell or activate for a customer."
-              : "Search and select warehouse serials for a TC or COA. Devices stay in transit until they confirm receipt."}
+            {peer
+              ? quantityTracked
+                ? "Send SIMs from your on-hand stock to another TC or COA. They stay in transit until the other person confirms."
+                : "Send serials from your on-hand stock to another TC or COA. They stay in transit until the other person confirms or rejects."
+              : quantityTracked
+                ? "Assign a quantity of SIMs to a TC or COA. Serials are entered when they sell or activate for a customer."
+                : "Search and select warehouse serials for a TC or COA. Devices stay in transit until they confirm receipt."}
           </DialogDescription>
         </DialogHeader>
 
@@ -582,7 +622,9 @@ export function AssignDialog({
           {quantityTracked ? (
             <div className="space-y-3">
               <div className="rounded-[var(--radius-md)] border border-border p-3 text-sm">
-                <p className="text-muted-foreground">Warehouse available</p>
+                <p className="text-muted-foreground">
+                  {peer ? "On hand" : "Warehouse available"}
+                </p>
                 <p className="mt-1 text-2xl font-semibold tabular-nums">
                   {loadingWarehouseQty
                     ? "…"
@@ -703,7 +745,11 @@ export function AssignDialog({
                   id="assign-serial-search"
                   value={serialSearch}
                   onChange={(e) => setSerialSearch(e.target.value)}
-                  placeholder="Type serial to filter warehouse stock…"
+                  placeholder={
+                    peer
+                      ? "Type serial to filter your on-hand stock…"
+                      : "Type serial to filter warehouse stock…"
+                  }
                 />
               </FormField>
 
@@ -730,7 +776,9 @@ export function AssignDialog({
                   </p>
                 ) : available.length === 0 ? (
                   <p className="px-3 py-8 text-center text-sm text-muted-foreground">
-                    No warehouse serials for this type
+                    {peer
+                      ? "No on-hand serials for this type"
+                      : "No warehouse serials for this type"}
                     {debouncedSearch ? " match your search" : ""}.
                   </p>
                 ) : (
@@ -845,7 +893,9 @@ export function AssignDialog({
                   </p>
                 ) : qtyPreview.length === 0 ? (
                   <p className="py-6 text-center text-sm text-muted-foreground">
-                    No warehouse units available for this type.
+                    {peer
+                      ? "No on-hand units available for this type."
+                      : "No warehouse units available for this type."}
                   </p>
                 ) : (
                   <ul className="max-h-48 space-y-1 overflow-y-auto font-mono text-sm">

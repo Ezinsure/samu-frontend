@@ -22,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import {
   acceptStockTransfer,
+  cancelStockAssignment,
   canUseMyStock,
   declineStockTransfer,
   getStockTransfer,
@@ -91,6 +92,13 @@ export default function IncomingTransferPage() {
 
   if (user && !canUseMyStock(user)) return <PermissionDenied />;
 
+  const isRecipient = Boolean(
+    user && transfer && transfer.toUser.id === user.userId,
+  );
+  const isSender = Boolean(
+    user && transfer?.fromUser && transfer.fromUser.id === user.userId,
+  );
+
   async function handleAcceptAll() {
     if (!transfer) return;
     setSaving(true);
@@ -115,7 +123,11 @@ export default function IncomingTransferPage() {
       toast.error("Could not decline assignment", { description: result.error });
       return;
     }
-    toast.success("Assignment declined — devices returned to warehouse");
+    toast.success(
+      transfer.fromUser
+        ? "Assignment declined — devices returned to the sender"
+        : "Assignment declined — devices returned to warehouse",
+    );
     router.push("/my-stock/incoming");
   }
 
@@ -139,20 +151,43 @@ export default function IncomingTransferPage() {
     router.push("/my-stock/incoming");
   }
 
+  async function handleCancelOutgoing() {
+    if (!transfer) return;
+    const confirmed = window.confirm(
+      "Cancel this pending transfer? Stock returns to your on-hand balance.",
+    );
+    if (!confirmed) return;
+    setSaving(true);
+    const result = await cancelStockAssignment(transfer.id, {
+      note: note.trim() || "Cancelled by sender before confirmation",
+    });
+    setSaving(false);
+    if (!result.ok) {
+      toast.error("Could not cancel transfer", { description: result.error });
+      return;
+    }
+    toast.success("Transfer cancelled");
+    router.push("/my-stock/outgoing");
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Incoming assignment"
+        title={isSender && !isRecipient ? "Outgoing transfer" : "Incoming assignment"}
         description={
           transfer?.isQuantity
-            ? "Confirm the quantity assigned to you. Serials are entered later when you sell or activate for a customer."
-            : "Confirm each serial you received, or flag missing/wrong devices."
+            ? isSender && !isRecipient
+              ? "Waiting for the other person to confirm this quantity."
+              : "Confirm the quantity assigned to you. Serials are entered later when you sell or activate for a customer."
+            : isSender && !isRecipient
+              ? "Waiting for the other person to confirm or reject these devices."
+              : "Confirm each serial you received, or flag missing/wrong devices."
         }
         actions={
           <Button asChild variant="secondary">
-            <Link href="/my-stock/incoming">
+            <Link href={isSender && !isRecipient ? "/my-stock/outgoing" : "/my-stock/incoming"}>
               <ArrowLeft className="h-4 w-4" />
-              All incoming batches
+              {isSender && !isRecipient ? "All outgoing" : "All incoming batches"}
             </Link>
           </Button>
         }
@@ -178,7 +213,7 @@ export default function IncomingTransferPage() {
                   {transfer.isQuantity
                     ? `${transfer.itemCount}× ${transfer.type?.label ?? "SIMs"}`
                     : `${transfer.itemCount} device${transfer.itemCount === 1 ? "" : "s"}`}{" "}
-                  from {transfer.createdBy.name}
+                  from {transfer.fromUser?.name ?? transfer.createdBy.name}
                 </CardTitle>
                 <p className="text-sm text-muted-foreground">
                   Assigned {new Date(transfer.createdAt).toLocaleString()}
@@ -231,7 +266,7 @@ export default function IncomingTransferPage() {
                         {item.condition ? ` · ${item.condition}` : ""}
                       </p>
                     </div>
-                    {pending ? (
+                    {pending && isRecipient ? (
                       <Select
                         value={decisions[item.id] ?? "accepted"}
                         onValueChange={(value) =>
@@ -266,7 +301,7 @@ export default function IncomingTransferPage() {
             </Card>
           )}
 
-          {pending ? (
+          {pending && isRecipient ? (
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">Response</CardTitle>
@@ -310,6 +345,34 @@ export default function IncomingTransferPage() {
                     {transfer.isQuantity ? "Decline" : "Decline all"}
                   </Button>
                 </div>
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {pending && isSender && !isRecipient ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Cancel transfer</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  This is still pending. You can cancel it and the stock returns
+                  to your on-hand balance.
+                </p>
+                <Textarea
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Optional cancel note"
+                  rows={2}
+                />
+                <Button
+                  type="button"
+                  variant="destructive"
+                  onClick={() => void handleCancelOutgoing()}
+                  disabled={saving}
+                >
+                  {saving ? "Cancelling…" : "Cancel transfer"}
+                </Button>
               </CardContent>
             </Card>
           ) : null}
