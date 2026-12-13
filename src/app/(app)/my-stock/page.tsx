@@ -15,13 +15,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { CoapListTable } from "@/features/coap/coap-list-table";
 import { QuantityStockPanel } from "@/features/inventory/quantity-stock-panel";
 import { buildUnitColumns } from "@/features/inventory/unit-columns";
+import { AssignDialog } from "@/features/inventory/assign-dialog";
 import {
   STOCK_UNIT_STATUS_OPTIONS,
+  canPeerAssignStock,
   canUseMyStock,
   getMyStockOverview,
+  getStockTypes,
   getStockUnits,
   stockStatusLabel,
   stockStatusTone,
+  type StockItemType,
   type StockOverview,
   type StockUnitStatus,
 } from "@/lib/api/stock";
@@ -48,6 +52,8 @@ export default function MyStockPage() {
   const [overview, setOverview] = useState<StockOverview | null>(null);
   const [metaError, setMetaError] = useState<string | null>(null);
   const [metaLoading, setMetaLoading] = useState(true);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [types, setTypes] = useState<StockItemType[]>([]);
 
   const { filters, applied, key, setFilters, setPage } = useListFilters({
     search: "",
@@ -63,7 +69,12 @@ export default function MyStockPage() {
     setMetaLoading(true);
     setMetaError(null);
     try {
-      setOverview(await getMyStockOverview());
+      const [nextOverview, nextTypes] = await Promise.all([
+        getMyStockOverview(),
+        canPeerAssignStock(user) ? getStockTypes() : Promise.resolve([]),
+      ]);
+      setOverview(nextOverview);
+      setTypes(nextTypes);
     } catch (err) {
       setMetaError(
         err instanceof Error ? err.message : "Could not load my stock",
@@ -71,11 +82,13 @@ export default function MyStockPage() {
     } finally {
       setMetaLoading(false);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     if (canUseMyStock(user)) void loadMeta();
   }, [user, loadMeta]);
+
+  const peerAssign = canPeerAssignStock(user);
 
   const listState = useUserData(
     () =>
@@ -103,9 +116,16 @@ export default function MyStockPage() {
             : "On hand counts only after you accept. Incoming assignments show under In transit until confirmed."
         }
         actions={
-          <Button asChild variant="secondary">
-            <Link href="/my-stock/returns">Return to office</Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {peerAssign ? (
+              <Button type="button" onClick={() => setAssignOpen(true)}>
+                Transfer stock
+              </Button>
+            ) : null}
+            <Button asChild variant="secondary">
+              <Link href="/my-stock/returns">Return to office</Link>
+            </Button>
+          </div>
         }
       />
 
@@ -140,6 +160,24 @@ export default function MyStockPage() {
                 </div>
                 <Button asChild>
                   <Link href="/my-stock/incoming">Review incoming</Link>
+                </Button>
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {(overview.pendingOutgoing ?? 0) > 0 ? (
+            <Card>
+              <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold">Outgoing transfers pending</p>
+                  <p className="text-sm text-muted-foreground">
+                    {overview.pendingOutgoing} transfer
+                    {overview.pendingOutgoing === 1 ? "" : "s"} waiting for the
+                    other person to confirm. You can cancel while still pending.
+                  </p>
+                </div>
+                <Button asChild variant="secondary">
+                  <Link href="/my-stock/outgoing">View outgoing</Link>
                 </Button>
               </CardContent>
             </Card>
@@ -229,6 +267,19 @@ export default function MyStockPage() {
           emptyDescription="Quantity SIMs appear above. Serialized routers and phones show here after you accept them."
         />
       </div>
+
+      {peerAssign ? (
+        <AssignDialog
+          open={assignOpen}
+          onOpenChange={setAssignOpen}
+          types={types}
+          source="holder"
+          onCompleted={() => {
+            void loadMeta();
+            listState.reload();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

@@ -164,6 +164,7 @@ export interface StockOverview {
   /** Holder quantity pools (My stock), e.g. SIMs on hand. */
   quantityBalances?: StockQuantityBalanceRow[];
   pendingIncoming?: number;
+  pendingOutgoing?: number;
 }
 
 export type StockTransferStatus =
@@ -460,6 +461,13 @@ export function canManageStock(viewer?: SessionUser | null) {
 export function canUseMyStock(viewer?: SessionUser | null) {
   return (
     viewer?.role === "ADMIN" ||
+    viewer?.role === "TERRITORY_COORDINATOR" ||
+    viewer?.role === "COMMUNITY_OPPORTUNITY_ASSOCIATE"
+  );
+}
+
+export function canPeerAssignStock(viewer?: SessionUser | null) {
+  return (
     viewer?.role === "TERRITORY_COORDINATOR" ||
     viewer?.role === "COMMUNITY_OPPORTUNITY_ASSOCIATE"
   );
@@ -914,7 +922,9 @@ export function getStockTransfers(query: {
   status?: StockTransferStatus;
   kind?: "assignment" | "return";
   toUserId?: string;
+  fromUserId?: string;
   mine?: boolean;
+  direction?: "incoming" | "outgoing";
 } = {}): Promise<Paginated<StockTransfer>> {
   return apiRequestList<StockTransfer>("/stock/transfers", {
     query: {
