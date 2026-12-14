@@ -152,15 +152,25 @@ export default function InventorySoldPage() {
             {row.attributeLabel ? (
               <p className="text-xs text-muted-foreground">{row.attributeLabel}</p>
             ) : null}
+            {row.source && row.source !== "stock" ? (
+              <p className="text-xs text-amber-700 dark:text-amber-400">
+                {row.source === "commercial_sale"
+                  ? "Commercial sale (no stock serial)"
+                  : "Legacy file evidence"}
+              </p>
+            ) : null}
           </div>
         ),
       },
       {
         id: "serial",
         header: "Serial",
-        cell: (row) => (
-          <span className="font-mono text-sm">{row.serial}</span>
-        ),
+        cell: (row) =>
+          row.serial && row.serial !== "—" ? (
+            <span className="font-mono text-sm">{row.serial}</span>
+          ) : (
+            <span className="text-sm text-muted-foreground">—</span>
+          ),
       },
       {
         id: "seller",
@@ -261,7 +271,7 @@ export default function InventorySoldPage() {
       <FilterBar
         searchValue={filters.search}
         onSearchChange={(search) => setFilters({ search })}
-        searchPlaceholder="Search serial…"
+        searchPlaceholder="Search serial, brand, or model…"
         filters={
           <>
             <label className="space-y-1 text-xs text-muted-foreground">
@@ -303,19 +313,37 @@ export default function InventorySoldPage() {
       />
 
       {summary ? (
-        <div className="flex flex-wrap gap-2">
-          <span className="rounded-[var(--radius-sm)] border border-border bg-muted/40 px-3 py-1.5 text-sm">
-            Total <strong className="font-semibold">{summary.total}</strong>
-          </span>
-          {summary.byType.map((row) => (
-            <span
-              key={row.typeKey}
-              className="rounded-[var(--radius-sm)] border border-border bg-surface px-3 py-1.5 text-sm"
-            >
-              {row.typeLabel}{" "}
-              <strong className="font-semibold">{row.count}</strong>
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-2">
+            <span className="rounded-[var(--radius-sm)] border border-border bg-muted/40 px-3 py-1.5 text-sm">
+              Total <strong className="font-semibold">{summary.total}</strong>
             </span>
-          ))}
+            {summary.byType.map((row) => (
+              <button
+                key={row.typeKey}
+                type="button"
+                className="rounded-[var(--radius-sm)] border border-border bg-surface px-3 py-1.5 text-sm transition-colors hover:bg-muted/50"
+                onClick={() => setFilters({ typeKey: row.typeKey })}
+              >
+                {row.typeLabel}{" "}
+                <strong className="font-semibold">{row.count}</strong>
+              </button>
+            ))}
+          </div>
+          {summary.bySmartphoneModel.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-muted-foreground">Phones</span>
+              {summary.bySmartphoneModel.map((row) => (
+                <span
+                  key={row.model}
+                  className="rounded-[var(--radius-sm)] border border-border bg-muted/20 px-2.5 py-1 text-xs"
+                >
+                  {row.model}{" "}
+                  <strong className="font-semibold">{row.count}</strong>
+                </span>
+              ))}
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -332,7 +360,7 @@ export default function InventorySoldPage() {
           data={report?.data ?? []}
           getRowId={(row) => row.id}
           emptyTitle="No sales in this range"
-          emptyDescription="Try a wider date range or clear filters."
+          emptyDescription="Includes stock-consumed units plus historical smartphone sales/evidence that were logged before serial linking. Try a wider date range or clear filters."
           page={applied.page}
           pageSize={PAGE_SIZE}
           total={report?.total ?? 0}
@@ -351,7 +379,25 @@ export default function InventorySoldPage() {
                 </SheetDescription>
               </SheetHeader>
               <div className="mt-6 space-y-4 text-sm">
-                <DetailRow label="Serial" value={selected.serial} mono />
+                <DetailRow
+                  label="Serial"
+                  value={
+                    selected.serial && selected.serial !== "—"
+                      ? selected.serial
+                      : "Not linked to stock"
+                  }
+                  mono={Boolean(selected.serial && selected.serial !== "—")}
+                />
+                {selected.source && selected.source !== "stock" ? (
+                  <DetailRow
+                    label="Record source"
+                    value={
+                      selected.source === "commercial_sale"
+                        ? "Commercial sale (no stock serial)"
+                        : "Legacy COA file evidence"
+                    }
+                  />
+                ) : null}
                 {selected.brand ? (
                   <DetailRow label="Brand" value={selected.brand} />
                 ) : null}

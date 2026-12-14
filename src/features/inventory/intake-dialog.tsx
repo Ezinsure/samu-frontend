@@ -25,6 +25,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { AttributeFields } from "@/features/inventory/attribute-fields";
 import {
+  addStockAttributeOption,
   intakeStockUnits,
   isQuantityTrackedType,
   parseSerialList,
@@ -366,6 +367,16 @@ export function IntakeDialog({
                         setAttribute(line.id, key, value)
                       }
                       idPrefix={`intake-${line.id}`}
+                      onPersistOption={async (fieldKey, value) => {
+                        const result = await addStockAttributeOption(
+                          line.typeKey,
+                          { fieldKey, value },
+                        );
+                        if (!result.ok) {
+                          throw new Error(result.error);
+                        }
+                        return result.data.option;
+                      }}
                     />
                   ) : null}
 
