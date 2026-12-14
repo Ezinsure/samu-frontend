@@ -50,6 +50,20 @@ export default function InventoryAssignmentsPage() {
         cell: (row) => new Date(row.createdAt).toLocaleString(),
       },
       {
+        id: "from",
+        header: "From",
+        cell: (row) => (
+          <div>
+            <p className="font-medium">
+              {row.fromUser?.name ?? "Warehouse"}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {row.fromUser?.email ?? "Office stock"}
+            </p>
+          </div>
+        ),
+      },
+      {
         id: "to",
         header: "Assignee",
         cell: (row) => (
@@ -127,7 +141,7 @@ export default function InventoryAssignmentsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Assignments"
-        description="History of warehouse handoffs to TCs and COAs, including accept/missing/wrong outcomes."
+        description="Warehouse handoffs and TC/COA peer transfers, including accept/reject outcomes."
       />
       <InventorySubnav />
 

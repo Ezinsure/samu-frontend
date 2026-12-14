@@ -96,7 +96,9 @@ export default function InventoryAssignmentDetailPage() {
   async function handleCancel() {
     if (!transfer || !canCancel) return;
     const confirmed = window.confirm(
-      "Cancel this pending assignment? Serials return to warehouse and quantity reservations are released.",
+      transfer.fromUser
+        ? "Cancel this pending transfer? Stock returns to the sender's on-hand balance."
+        : "Cancel this pending assignment? Serials return to warehouse and quantity reservations are released.",
     );
     if (!confirmed) return;
     setCancelling(true);
@@ -176,7 +178,18 @@ export default function InventoryAssignmentDetailPage() {
                 tone={transferStatusTone(transfer.status)}
               />
             </CardHeader>
-            <CardContent className="grid gap-3 text-sm sm:grid-cols-3">
+            <CardContent className="grid gap-3 text-sm sm:grid-cols-4">
+              <div>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                  From
+                </p>
+                <p className="font-medium">
+                  {transfer.fromUser?.name ?? "Warehouse"}
+                </p>
+                <p className="text-muted-foreground">
+                  {transfer.fromUser?.email ?? "Office stock"}
+                </p>
+              </div>
               <div>
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">
                   Assignee

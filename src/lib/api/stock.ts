@@ -164,6 +164,7 @@ export interface StockOverview {
   /** Holder quantity pools (My stock), e.g. SIMs on hand. */
   quantityBalances?: StockQuantityBalanceRow[];
   pendingIncoming?: number;
+  pendingOutgoing?: number;
 }
 
 export type StockTransferStatus =
@@ -465,6 +466,13 @@ export function canUseMyStock(viewer?: SessionUser | null) {
   );
 }
 
+export function canPeerAssignStock(viewer?: SessionUser | null) {
+  return (
+    viewer?.role === "TERRITORY_COORDINATOR" ||
+    viewer?.role === "COMMUNITY_OPPORTUNITY_ASSOCIATE"
+  );
+}
+
 export function transferStatusLabel(status: StockTransferStatus) {
   switch (status) {
     case "draft":
@@ -625,6 +633,34 @@ export function updateStockType(
       method: "PATCH",
       body: input,
     }),
+  );
+}
+
+export type AddStockAttributeOptionInput = {
+  fieldKey: string;
+  value: string;
+  label?: string;
+};
+
+export type AddStockAttributeOptionResult = {
+  type: StockItemType;
+  option: { value: string; label: string };
+  created: boolean;
+};
+
+/** Persist a custom select option (e.g. phone model) onto a stock type. */
+export function addStockAttributeOption(
+  typeKey: string,
+  input: AddStockAttributeOptionInput,
+): Promise<MutationResult<AddStockAttributeOptionResult>> {
+  return runMutation(() =>
+    apiRequest<AddStockAttributeOptionResult>(
+      `/stock/types/${encodeURIComponent(typeKey)}/attribute-options`,
+      {
+        method: "POST",
+        body: input,
+      },
+    ),
   );
 }
 
@@ -914,7 +950,9 @@ export function getStockTransfers(query: {
   status?: StockTransferStatus;
   kind?: "assignment" | "return";
   toUserId?: string;
+  fromUserId?: string;
   mine?: boolean;
+  direction?: "incoming" | "outgoing";
 } = {}): Promise<Paginated<StockTransfer>> {
   return apiRequestList<StockTransfer>("/stock/transfers", {
     query: {
@@ -1274,12 +1312,14 @@ export function getStockDiscrepancies(): Promise<StockDiscrepancies> {
   return apiRequest<StockDiscrepancies>("/stock/reports/discrepancies");
 }
 
+export type StockSaleSource = "stock" | "commercial_sale" | "legacy_evidence";
+
 export interface StockSaleRow {
   id: string;
   soldAt: string;
   type: { id: string; key: string; label: string };
   serial: string;
-  unitId: string;
+  unitId: string | null;
   attributes: Record<string, unknown> | null;
   brand?: string;
   model?: string;
@@ -1302,6 +1342,8 @@ export interface StockSaleRow {
   refType?: string;
   refId?: string;
   note?: string;
+  /** stock = serial consumed; others = historical logs without stock link */
+  source?: StockSaleSource;
 }
 
 export interface StockSalesReport {
