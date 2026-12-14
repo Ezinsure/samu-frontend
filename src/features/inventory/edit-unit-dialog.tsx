@@ -24,6 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { AttributeFields } from "@/features/inventory/attribute-fields";
 import {
   STOCK_UNIT_EDIT_REASON_OPTIONS,
+  addStockAttributeOption,
   updateStockUnit,
   type StockItemType,
   type StockUnitDetail,
@@ -194,6 +195,20 @@ export function EditUnitDialog({
               }
               disabled={!canEditMetadata || saving}
               idPrefix="edit-attr"
+              onPersistOption={
+                type?.key
+                  ? async (fieldKey, value) => {
+                      const result = await addStockAttributeOption(type.key, {
+                        fieldKey,
+                        value,
+                      });
+                      if (!result.ok) {
+                        throw new Error(result.error);
+                      }
+                      return result.data.option;
+                    }
+                  : undefined
+              }
             />
           ) : null}
 

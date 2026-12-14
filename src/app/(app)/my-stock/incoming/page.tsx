@@ -56,7 +56,7 @@ export default function MyStockIncomingPage() {
         pageSize: PAGE_SIZE,
         kind: "assignment",
         status: "pending",
-        mine: true,
+        direction: "incoming",
       }),
     `my-incoming:${key}`,
   );
@@ -127,7 +127,7 @@ export default function MyStockIncomingPage() {
                       />
                     </div>
                     <p className="text-sm text-muted-foreground">
-                      From {transfer.createdBy.name} · {batchKindLabel(transfer)}{" "}
+                      From {transfer.fromUser?.name ?? transfer.createdBy.name} · {batchKindLabel(transfer)}{" "}
                       · Assigned {new Date(transfer.createdAt).toLocaleString()}
                     </p>
                     <p className="max-w-2xl font-mono text-xs text-muted-foreground">
