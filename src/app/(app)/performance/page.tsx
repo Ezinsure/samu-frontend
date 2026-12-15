@@ -464,6 +464,8 @@ export default function CoaPerformanceLogPage() {
                 ({
                   metric,
                   actual,
+                  clients,
+                  legacyFiles,
                   verified,
                   incomplete,
                   target,
@@ -472,6 +474,7 @@ export default function CoaPerformanceLogPage() {
                   met,
                 }) => {
                 const Icon = iconForMetricKey(metric.key);
+                const legacyCount = legacyFiles ?? 0;
                 return (
                   <button
                     key={metric.id}
@@ -534,6 +537,12 @@ export default function CoaPerformanceLogPage() {
                       (incomplete ?? 0) > 0 ? (
                         <p className="text-[10px] tabular-nums text-warning">
                           {incomplete} incomplete
+                        </p>
+                      ) : null}
+                      {legacyCount > 0 ? (
+                        <p className="text-[10px] leading-snug text-foreground-muted">
+                          {legacyCount} logged before client details
+                          {(clients ?? 0) > 0 ? ` · ${clients} with clients` : ""}
                         </p>
                       ) : null}
                       {officeMode ? (
@@ -883,6 +892,13 @@ export default function CoaPerformanceLogPage() {
                               </li>
                             ))}
                           </ul>
+                        ) : entry.files.length > 0 &&
+                          (entry.metricKey === "smartphone_installments" ||
+                            entry.evidenceType === "client_rows") ? (
+                          <p className="border-t border-border pt-2 text-xs text-foreground-muted">
+                            Sold before client details were required — counted
+                            toward performance from the uploaded proof below.
+                          </p>
                         ) : null}
                         {entry.files.length > 0 ? (
                           <ul className="space-y-1.5 border-t border-border pt-2">
