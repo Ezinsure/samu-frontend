@@ -912,6 +912,15 @@ export default function AdminCoaPerformancePage() {
                           ? `${p.actual} complete · ${p.incomplete} incomplete / ${p.target} (${p.percent}%)`
                           : `${p.actual} / ${p.target} (${p.percent}%)`}
                     </p>
+                    {(p.legacyFiles ?? 0) > 0 ? (
+                      <p className="mt-1 text-[11px] leading-snug text-foreground-muted">
+                        {p.legacyFiles} logged before client details were
+                        required
+                        {(p.clients ?? 0) > 0
+                          ? ` · ${p.clients} with clients`
+                          : ""}
+                      </p>
+                    ) : null}
                     <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
                       <div
                         className={`h-full rounded-full ${
@@ -943,6 +952,15 @@ export default function AdminCoaPerformancePage() {
                         {new Date(entry.loggedAt).toLocaleString()}
                         {entry.notes ? ` · ${entry.notes}` : ""}
                       </p>
+                      {entry.clients.length === 0 &&
+                      entry.files.length > 0 &&
+                      (entry.metricKey === "smartphone_installments" ||
+                        entry.evidenceType === "client_rows") ? (
+                        <p className="text-xs text-foreground-muted">
+                          Sold before client details were required — counted
+                          toward performance from the uploaded proof below.
+                        </p>
+                      ) : null}
                       {entry.clients.length > 0 ? (
                         <ul className="space-y-1 text-xs text-foreground-secondary">
                           {entry.clients.map((c) => {
