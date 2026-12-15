@@ -10,6 +10,13 @@ import type { DocumentViewerSource } from "@/components/shared/document-viewer";
 export interface CoaProgressRow {
   metric: CoaMetric;
   actual: number;
+  /** Structured client rows included in actual (client_rows metrics). */
+  clients?: number;
+  /**
+   * File-only evidence from before client details were required.
+   * Still counted in actual; UI should explain rather than list clients.
+   */
+  legacyFiles?: number;
   /** Present for Ezinsure applicants (logged vs verified side by side). */
   verified?: number | null;
   /** Present for BK accounts — applications still missing account number. */
