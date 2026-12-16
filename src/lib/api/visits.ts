@@ -20,6 +20,15 @@ import type {
   VisitValidation,
 } from "@/types";
 
+export type VisitFormChecklist = {
+  kind: "form";
+  templateVersionId: string;
+  answers: Record<string, string | string[] | boolean | number | null>;
+  labels?: Record<string, string>;
+};
+
+export type VisitChecklistPayload = VisitBrandingChecklist | VisitFormChecklist;
+
 export interface VisitQuery extends ListQuery {
   tcUserId?: string;
   agentId?: string;
@@ -77,7 +86,7 @@ export interface VisitCaptureInput {
   outcome: string;
   challenges?: string;
   supportNeeded?: string;
-  checklist: VisitBrandingChecklist;
+  checklist: VisitChecklistPayload;
   photos: UploadedVisitPhoto[];
   deviceInfo?: string;
   serviceLines?: ServiceLine[];

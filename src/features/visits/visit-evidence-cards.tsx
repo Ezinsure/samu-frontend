@@ -7,6 +7,7 @@ import {
   BRANDING_CHECKLIST_ITEMS,
   CHECKLIST_ITEMS,
   isBrandingChecklist,
+  isFormChecklist,
 } from "@/lib/visits/checklist";
 import type { AgentServices } from "@/types";
 
@@ -69,20 +70,52 @@ export function VisitEvidenceCard({ detail }: { detail: VisitDetail }) {
   );
 }
 
-/** Branding or legacy readiness checklist snapshot captured at visit time. */
+function formatAnswer(value: unknown): string {
+  if (value === true) return "Yes";
+  if (value === false) return "No";
+  if (Array.isArray(value)) return value.join(", ") || "—";
+  if (value == null || value === "") return "—";
+  return String(value);
+}
+
+/** Branding, published form answers, or legacy readiness checklist. */
 export function VisitChecklistCard({ detail }: { detail: VisitDetail }) {
   const checklist = detail.checklist;
-  const branding = checklist && isBrandingChecklist(checklist) ? checklist : null;
+  const form = checklist && isFormChecklist(checklist) ? checklist : null;
+  const branding =
+    !form && checklist && isBrandingChecklist(checklist) ? checklist : null;
   const legacy =
-    checklist && !branding ? (checklist as AgentServices) : null;
+    !form && !branding && checklist ? (checklist as AgentServices) : null;
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{branding ? "Branding checklist" : "Readiness checklist"}</CardTitle>
+        <CardTitle>
+          {form
+            ? "Visit form answers"
+            : branding
+              ? "Branding checklist"
+              : "Readiness checklist"}
+        </CardTitle>
       </CardHeader>
       <CardContent>
-        {branding ? (
+        {form ? (
+          <div className="space-y-2">
+            {Object.entries(form.answers).map(([key, value]) => (
+              <div
+                key={key}
+                className="flex items-start justify-between gap-3 border-b border-border py-2 text-sm last:border-0"
+              >
+                <span className="text-foreground-secondary">
+                  {form.labels?.[key] ?? key}
+                </span>
+                <span className="max-w-[60%] text-right font-medium">
+                  {formatAnswer(value)}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : branding ? (
           <div>
             {BRANDING_CHECKLIST_ITEMS.map((item) => (
               <YesNoRow
