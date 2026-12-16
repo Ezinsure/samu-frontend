@@ -1,4 +1,9 @@
-import { ApiError, apiRequest, getErrorMessage } from "@/lib/http/client";
+import {
+  API_BASE_URL,
+  ApiError,
+  apiRequest,
+  getErrorMessage,
+} from "@/lib/http/client";
 import { apiRequestList } from "@/lib/http/list";
 import { runMutation } from "@/lib/http/mutation";
 import type {
@@ -19,6 +24,19 @@ export interface AgentQuery extends ListQuery {
   status?: string;
   tcUserId?: string;
   compliance?: string;
+}
+
+export interface AgentExportQuery {
+  search?: string;
+  province?: string;
+  district?: string;
+  status?: string;
+  compliance?: string;
+  tcUserId?: string;
+  /** YYYY-MM-DD inclusive */
+  createdFrom?: string;
+  /** YYYY-MM-DD inclusive */
+  createdTo?: string;
 }
 
 export interface AgentAssignment {
@@ -95,6 +113,33 @@ export function canManageAgents(viewer?: SessionUser | null) {
   return (
     viewer?.role === "ADMIN" || viewer?.role === "TERRITORY_COORDINATOR"
   );
+}
+
+/** Network CSV export — HO staff only. */
+export function canExportAgents(viewer?: SessionUser | null) {
+  return (
+    viewer?.role === "ADMIN" || viewer?.role === "OPERATIONS_MANAGER"
+  );
+}
+
+export async function downloadAgentNetworkCsv(
+  query: AgentExportQuery = {},
+): Promise<void> {
+  const url = new URL(`${API_BASE_URL}/api/v1/agents/export.csv`);
+  for (const [key, value] of Object.entries(query)) {
+    if (value) url.searchParams.set(key, String(value));
+  }
+  const res = await fetch(url.toString(), { credentials: "include" });
+  if (!res.ok) throw new Error(`Export failed (${res.status})`);
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = objectUrl;
+  const from = query.createdFrom ?? "all";
+  const to = query.createdTo ?? "all";
+  a.download = `agent-network-${from}_to_${to}.csv`;
+  a.click();
+  URL.revokeObjectURL(objectUrl);
 }
 
 /**
