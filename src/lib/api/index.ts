@@ -354,6 +354,7 @@ export function canAccessPath(role: AppRole, pathname: string): boolean {
       "/profile",
       "/app-feedback",
     ];
+    // /irembo/* already covered by the /irembo prefix above.
     return allowed.some(
       (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
     );

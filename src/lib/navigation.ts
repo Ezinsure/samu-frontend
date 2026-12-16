@@ -465,8 +465,6 @@ export function getNavGroupsForRole(role: AppRole): NavGroup[] {
             title: "Visit forms",
             href: "/irembo/visit-forms",
             icon: ClipboardList,
-            locked: true,
-            lockedReason: "Visit form builder is coming next",
           },
           {
             title: "App feedback",
