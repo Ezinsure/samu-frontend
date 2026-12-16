@@ -25,6 +25,8 @@ export {
   updateAgent,
   canCreateAgents,
   canManageAgents,
+  canExportAgents,
+  downloadAgentNetworkCsv,
   agentStatusTone,
   complianceTone,
   complianceLabel,
@@ -32,6 +34,7 @@ export {
 } from "@/lib/api/agents";
 export type {
   AgentQuery,
+  AgentExportQuery,
   AgentDetail,
   AgentInput,
   AgentAssignment,
