@@ -1350,6 +1350,8 @@ export interface StockSaleRow {
   note?: string;
   /** stock = serial consumed; others = historical logs without stock link */
   source?: StockSaleSource;
+  /** Legacy COA evidence file id for document viewer. */
+  evidenceFileId?: string;
 }
 
 export interface StockSalesReport {

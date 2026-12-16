@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dialog";
 import { useAuth } from "@/lib/auth/auth-context";
 import { evidenceTypeLabel } from "@/lib/api/coa-metrics";
+import { EnrichLegacyEvidenceDialog } from "@/features/coa-performance/enrich-legacy-evidence-dialog";
 import {
   downloadAdminCoaReportCsv,
   downloadAdminEvidenceCsv,
@@ -35,6 +36,7 @@ import {
   type AdminCoaMonthReport,
   type AdminCoaReportRow,
   type AdminEvidenceClientRow,
+  type CoaPerformanceEntry,
 } from "@/lib/api/coa-performance";
 import { cn } from "@/lib/utils";
 
@@ -190,6 +192,9 @@ export default function AdminCoaPerformancePage() {
   const [evidenceSearch, setEvidenceSearch] = useState("");
   const [evidenceLoading, setEvidenceLoading] = useState(false);
   const [evidenceExporting, setEvidenceExporting] = useState(false);
+  const [enrichEntry, setEnrichEntry] = useState<CoaPerformanceEntry | null>(
+    null,
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -962,10 +967,22 @@ export default function AdminCoaPerformancePage() {
                       entry.files.length > 0 &&
                       (entry.metricKey === "smartphone_installments" ||
                         entry.evidenceType === "client_rows") ? (
-                        <p className="text-xs text-foreground-muted">
-                          Sold before client details were required — counted
-                          toward performance from the uploaded proof below.
-                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-xs text-foreground-muted">
+                            Sold before client details were required — counted
+                            toward performance from the uploaded proof below.
+                          </p>
+                          {entry.metricKey === "smartphone_installments" ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => setEnrichEntry(entry)}
+                            >
+                              Add client details
+                            </Button>
+                          ) : null}
+                        </div>
                       ) : null}
                       {entry.clients.length > 0 ? (
                         <ul className="space-y-1 text-xs text-foreground-secondary">
@@ -1191,6 +1208,20 @@ export default function AdminCoaPerformancePage() {
               }
             : undefined
         }
+      />
+
+      <EnrichLegacyEvidenceDialog
+        entry={enrichEntry}
+        holderUserId={detail?.coa.id ?? ""}
+        open={Boolean(enrichEntry)}
+        onOpenChange={(open) => {
+          if (!open) setEnrichEntry(null);
+        }}
+        onSaved={() => {
+          if (!detail) return;
+          void getAdminCoaDetail(detail.coa.id, month).then(setDetail);
+          void load();
+        }}
       />
     </div>
   );

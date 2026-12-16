@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CompleteBkClientDialog } from "@/features/coa-performance/complete-bk-client-dialog";
+import { EnrichLegacyEvidenceDialog } from "@/features/coa-performance/enrich-legacy-evidence-dialog";
 import { LogClientsDialog } from "@/features/coa-performance/log-clients-dialog";
 import { LogFilesDialog } from "@/features/coa-performance/log-files-dialog";
 import { LogVariantChooser } from "@/features/coa-performance/log-variant-chooser";
@@ -148,6 +149,9 @@ export default function CoaPerformanceLogPage() {
     useState<CoaMetricVariant | null>(null);
   const [fileMetric, setFileMetric] = useState<CoaMetric | null>(null);
   const [viewingFileId, setViewingFileId] = useState<string | null>(null);
+  const [enrichEntry, setEnrichEntry] = useState<CoaPerformanceEntry | null>(
+    null,
+  );
   const [viewingGpsClientId, setViewingGpsClientId] = useState<string | null>(
     null,
   );
@@ -895,10 +899,22 @@ export default function CoaPerformanceLogPage() {
                         ) : entry.files.length > 0 &&
                           (entry.metricKey === "smartphone_installments" ||
                             entry.evidenceType === "client_rows") ? (
-                          <p className="border-t border-border pt-2 text-xs text-foreground-muted">
-                            Sold before client details were required — counted
-                            toward performance from the uploaded proof below.
-                          </p>
+                          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2">
+                            <p className="text-xs text-foreground-muted">
+                              Sold before client details were required — counted
+                              toward performance from the uploaded proof below.
+                            </p>
+                            {entry.metricKey === "smartphone_installments" ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => setEnrichEntry(entry)}
+                              >
+                                Add client details
+                              </Button>
+                            ) : null}
+                          </div>
                         ) : null}
                         {entry.files.length > 0 ? (
                           <ul className="space-y-1.5 border-t border-border pt-2">
@@ -994,6 +1010,15 @@ export default function CoaPerformanceLogPage() {
         open={Boolean(completingClient)}
         onOpenChange={(open) => {
           if (!open) setCompletingClient(null);
+        }}
+        onSaved={refreshAfterComplete}
+      />
+      <EnrichLegacyEvidenceDialog
+        entry={enrichEntry}
+        holderUserId={user?.userId ?? ""}
+        open={Boolean(enrichEntry)}
+        onOpenChange={(open) => {
+          if (!open) setEnrichEntry(null);
         }}
         onSaved={refreshAfterComplete}
       />
