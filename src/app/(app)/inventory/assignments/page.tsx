@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { FilterBar } from "@/components/shared/filter-bar";
 import { FilterSelect } from "@/components/shared/filter-select";
@@ -9,7 +9,9 @@ import { PageHeader } from "@/components/shared/page-header";
 import { PermissionDenied } from "@/components/shared/permission-denied";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { CoapListTable } from "@/features/coap/coap-list-table";
 import type { DataTableColumn } from "@/components/shared/data-table";
 import { InventorySubnav } from "@/features/inventory/inventory-subnav";
@@ -17,10 +19,13 @@ import {
   canManageStock,
   formatTransferContents,
   getAssignableHolders,
+  getHolderBreakdown,
+  getHolderUnits,
   getStockTransfers,
   isQuantityTransfer,
   transferStatusLabel,
   transferStatusTone,
+  type StockHolderBreakdownRow,
   type StockTransfer,
   type StockTransferStatus,
 } from "@/lib/api/stock";
@@ -150,6 +155,59 @@ export default function InventoryAssignmentsPage() {
     ];
   }, []);
 
+  const selectedUserId = filterValue(applied.userId);
+  const [holdings, setHoldings] = useState<StockHolderBreakdownRow | null>(
+    null,
+  );
+  const [holdingsLoading, setHoldingsLoading] = useState(false);
+  const [holderSerialPreview, setHolderSerialPreview] = useState<
+    Array<{ id: string; serial: string; typeLabel: string; status: string }>
+  >([]);
+
+  useEffect(() => {
+    if (!selectedUserId) {
+      setHoldings(null);
+      setHolderSerialPreview([]);
+      return;
+    }
+    let cancelled = false;
+    setHoldingsLoading(true);
+    void (async () => {
+      try {
+        const [breakdown, units] = await Promise.all([
+          getHolderBreakdown(),
+          getHolderUnits(selectedUserId, {
+            status: "all_unsold",
+            page: 1,
+            pageSize: 8,
+          }),
+        ]);
+        if (cancelled) return;
+        setHoldings(
+          breakdown.find((row) => row.holder.id === selectedUserId) ?? null,
+        );
+        setHolderSerialPreview(
+          units.data.map((u) => ({
+            id: u.id,
+            serial: u.serial,
+            typeLabel: u.type.label,
+            status: u.status,
+          })),
+        );
+      } catch {
+        if (!cancelled) {
+          setHoldings(null);
+          setHolderSerialPreview([]);
+        }
+      } finally {
+        if (!cancelled) setHoldingsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedUserId]);
+
   const listState = useUserData(
     () =>
       getStockTransfers({
@@ -172,7 +230,7 @@ export default function InventoryAssignmentsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Assignments"
-        description="Warehouse handoffs and TC/COA peer transfers, including accept/reject outcomes."
+        description="Warehouse handoffs and TC/COA peer transfers, including accept/reject outcomes. Filter one user to see their current holdings."
       />
       <InventorySubnav />
 
@@ -224,6 +282,68 @@ export default function InventoryAssignmentsPage() {
           </>
         }
       />
+
+      {selectedUserId ? (
+        <Card>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
+            <CardTitle className="text-base">
+              Current holdings
+              {holdings ? ` · ${holdings.holder.name}` : ""}
+            </CardTitle>
+            <Button asChild size="sm" variant="secondary">
+              <Link href="/inventory/holders">Open holders</Link>
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            {holdingsLoading ? (
+              <Skeleton className="h-16 w-full" />
+            ) : holdings ? (
+              <>
+                <div className="flex flex-wrap gap-2">
+                  {(holdings.byType ?? []).map((row) => (
+                    <span
+                      key={row.typeKey}
+                      className="rounded-[var(--radius-sm)] border border-border px-2.5 py-1 text-xs"
+                    >
+                      {row.typeLabel}:{" "}
+                      <strong>{row.withHolder + row.inTransit}</strong>
+                      <span className="text-muted-foreground">
+                        {" "}
+                        (hand {row.withHolder}
+                        {row.inTransit ? ` · transit ${row.inTransit}` : ""})
+                      </span>
+                    </span>
+                  ))}
+                </div>
+                {holderSerialPreview.length > 0 ? (
+                  <ul className="space-y-1 text-foreground-secondary">
+                    {holderSerialPreview.map((u) => (
+                      <li key={u.id} className="flex flex-wrap gap-2">
+                        <span className="font-mono text-foreground">
+                          {u.serial}
+                        </span>
+                        <span>{u.typeLabel}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {u.status}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-muted-foreground">
+                    No serialized units on hand (quantity pools may still
+                    apply).
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="text-muted-foreground">
+                No holdings snapshot for this user.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
 
       <CoapListTable
         state={listState}

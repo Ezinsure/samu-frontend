@@ -184,6 +184,23 @@ export default function InventoryPage() {
               details={typeDetailsForStatus(overview, status)}
             />
           ))}
+          {overview.soldThisMonth ? (
+            <StatSummaryCard
+              label="Sold this month"
+              value={overview.soldThisMonth.total.toLocaleString()}
+              tone="success"
+              details={[
+                {
+                  label: "Serial stock",
+                  value: overview.soldThisMonth.serial,
+                },
+                {
+                  label: "Non-serialized",
+                  value: overview.soldThisMonth.nonSerialized,
+                },
+              ]}
+            />
+          ) : null}
         </div>
       )}
 

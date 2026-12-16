@@ -25,7 +25,10 @@ import {
 } from "@/components/ui/sheet";
 import { InventorySubnav } from "@/features/inventory/inventory-subnav";
 import { roleLabelFor } from "@/lib/auth/session";
-import { getCoaEvidenceFileUrl } from "@/lib/api/coa-performance";
+import {
+  getCoaEvidenceFileUrl,
+  getCoaGpsPhotoUrl,
+} from "@/lib/api/coa-performance";
 import {
   canManageStock,
   downloadStockSalesCsv,
@@ -67,6 +70,9 @@ export default function InventorySoldPage() {
   const [viewingEvidenceFileId, setViewingEvidenceFileId] = useState<
     string | null
   >(null);
+  const [viewingGpsClientId, setViewingGpsClientId] = useState<string | null>(
+    null,
+  );
   const [exporting, setExporting] = useState(false);
 
   const { filters, applied, key, setFilters, setPage } = useListFilters({
@@ -323,6 +329,25 @@ export default function InventorySoldPage() {
             <span className="rounded-[var(--radius-sm)] border border-border bg-muted/40 px-3 py-1.5 text-sm">
               Total <strong className="font-semibold">{summary.total}</strong>
             </span>
+            {summary.bySource ? (
+              <>
+                <span className="rounded-[var(--radius-sm)] border border-border bg-surface px-3 py-1.5 text-sm">
+                  Serial stock{" "}
+                  <strong className="font-semibold">{summary.bySource.stock}</strong>
+                </span>
+                <span className="rounded-[var(--radius-sm)] border border-border bg-surface px-3 py-1.5 text-sm">
+                  Non-serialized{" "}
+                  <strong className="font-semibold">
+                    {summary.nonSerialized ?? 0}
+                  </strong>
+                  <span className="text-xs text-muted-foreground">
+                    {" "}
+                    (commercial {summary.bySource.commercial_sale} · legacy{" "}
+                    {summary.bySource.legacy_evidence})
+                  </span>
+                </span>
+              </>
+            ) : null}
             {summary.byType.map((row) => (
               <button
                 key={row.typeKey}
@@ -437,6 +462,14 @@ export default function InventorySoldPage() {
                     mono
                   />
                 ) : null}
+                {selected.client?.gpsLat != null &&
+                selected.client?.gpsLng != null ? (
+                  <DetailRow
+                    label="GPS"
+                    value={`${selected.client.gpsLat.toFixed(5)}, ${selected.client.gpsLng.toFixed(5)}`}
+                    mono
+                  />
+                ) : null}
                 {selected.note ? (
                   <DetailRow label="Note" value={selected.note} />
                 ) : null}
@@ -446,22 +479,53 @@ export default function InventorySoldPage() {
                     value={`${selected.refType} · ${selected.refId}`}
                   />
                 ) : null}
-                {selected.evidenceFileId ? (
+                {selected.client?.hasGpsPhoto ? (
                   <div>
-                    <p className="text-xs text-muted-foreground">Proof file</p>
+                    <p className="text-xs text-muted-foreground">GPS photo</p>
                     <Button
                       type="button"
                       size="sm"
                       variant="secondary"
                       className="mt-1"
-                      onClick={() =>
-                        setViewingEvidenceFileId(selected.evidenceFileId ?? null)
-                      }
+                      onClick={() => {
+                        setViewingEvidenceFileId(null);
+                        setViewingGpsClientId(selected.client!.id);
+                      }}
+                    >
+                      Open GPS photo
+                    </Button>
+                  </div>
+                ) : null}
+                {(selected.client?.evidenceFiles?.length
+                  ? selected.client.evidenceFiles
+                  : selected.evidenceFileId
+                    ? [
+                        {
+                          id: selected.evidenceFileId,
+                          originalName: "Proof file",
+                          contentType: "application/octet-stream",
+                        },
+                      ]
+                    : []
+                ).map((file) => (
+                  <div key={file.id}>
+                    <p className="text-xs text-muted-foreground">
+                      {file.originalName}
+                    </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      className="mt-1"
+                      onClick={() => {
+                        setViewingGpsClientId(null);
+                        setViewingEvidenceFileId(file.id);
+                      }}
                     >
                       Open document
                     </Button>
                   </div>
-                ) : null}
+                ))}
               </div>
             </>
           ) : null}
@@ -469,14 +533,26 @@ export default function InventorySoldPage() {
       </Sheet>
 
       <DocumentViewer
-        open={Boolean(viewingEvidenceFileId)}
+        open={Boolean(viewingEvidenceFileId || viewingGpsClientId)}
         onOpenChange={(open) => {
-          if (!open) setViewingEvidenceFileId(null);
+          if (!open) {
+            setViewingEvidenceFileId(null);
+            setViewingGpsClientId(null);
+          }
         }}
         loadSource={
           viewingEvidenceFileId
             ? () => getCoaEvidenceFileUrl(viewingEvidenceFileId)
-            : undefined
+            : viewingGpsClientId
+              ? async () => {
+                  const data = await getCoaGpsPhotoUrl(viewingGpsClientId);
+                  return {
+                    url: data.url,
+                    originalName: "GPS photo",
+                    contentType: "image/jpeg",
+                  };
+                }
+              : undefined
         }
       />
     </div>
