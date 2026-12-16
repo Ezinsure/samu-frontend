@@ -14,12 +14,17 @@ function Field({
   return (
     <div className={className}>
       <p className="text-xs text-foreground-secondary">{label}</p>
-      <p className="text-sm font-medium">{value}</p>
+      <p className="text-sm font-medium">{value ?? "—"}</p>
     </div>
   );
 }
 
-/** Contact, identity, geography, and assignment summary for one agent. */
+function yn(value?: boolean) {
+  if (value == null) return "—";
+  return value ? "Yes" : "No";
+}
+
+/** Contact, identity, geography, registration, and assignment for one agent. */
 export function AgentOverviewTab({ detail }: { detail: AgentDetail }) {
   const { agent, tcName } = detail;
   const flags =
@@ -29,6 +34,8 @@ export function AgentOverviewTab({ detail }: { detail: AgentDetail }) {
     ]
       .filter(Boolean)
       .join(" · ") || "—";
+
+  const nidDisplay = agent.nidNumber ?? agent.nidMasked;
 
   return (
     <>
@@ -40,15 +47,50 @@ export function AgentOverviewTab({ detail }: { detail: AgentDetail }) {
           <Field label="Phone" value={agent.phone} />
           <Field label="Email" value={agent.email ?? "—"} />
           <Field
-            label="NID"
-            value={<span className="tabular-nums">{agent.nidMasked}</span>}
+            label="National ID"
+            value={<span className="tabular-nums">{nidDisplay ?? "—"}</span>}
           />
+          <Field label="NID verified" value={yn(agent.nidVerified)} />
+          <Field label="Age" value={agent.age ?? "—"} />
+          <Field label="Gender" value={agent.gender ?? "—"} />
+          <Field label="Education" value={agent.education ?? "—"} />
+          <Field label="TIN" value={agent.tin ?? "—"} />
           <Field
             label="Clients registered"
             value={
               <span className="tabular-nums">{agent.clientsRegistered}</span>
             }
           />
+          <Field
+            label="Form submitted"
+            value={new Date(agent.createdAt).toLocaleString()}
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Business & emergency</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3 sm:grid-cols-2">
+          <Field label="Business type" value={agent.businessType ?? "—"} />
+          <Field label="Venue / building" value={agent.venue ?? agent.building ?? "—"} />
+          <Field label="Office type" value={agent.officeType ?? "—"} />
+          <Field label="Building" value={agent.building ?? "—"} />
+          <Field
+            label="Next of kin / emergency contact"
+            value={agent.emergencyContactName ?? "—"}
+          />
+          <Field
+            label="Emergency phone"
+            value={agent.emergencyContactPhone ?? "—"}
+          />
+          <Field
+            label="Criminal record bill ID"
+            value={agent.criminalRecordBillId ?? "—"}
+          />
+          <Field label="Has printer/scanner" value={yn(agent.hasPrinterScanner)} />
+          <Field label="Has computer" value={yn(agent.hasComputer)} />
         </CardContent>
       </Card>
 
@@ -63,7 +105,12 @@ export function AgentOverviewTab({ detail }: { detail: AgentDetail }) {
             label="Sector / Cell"
             value={`${agent.geo.sector} · ${agent.geo.cell}`}
           />
+          <Field label="Village" value={agent.geo.village ?? "—"} />
           <Field label="Assigned TC" value={tcName} />
+          <Field
+            label="Recruited by"
+            value={agent.recruitedByName ?? "—"}
+          />
           <Field
             className="sm:col-span-2"
             label="Registered GPS"
@@ -82,6 +129,15 @@ export function AgentOverviewTab({ detail }: { detail: AgentDetail }) {
                 : "Never"
             }
           />
+          <Field
+            label="Irembo account created"
+            value={
+              agent.iremboAccountCreatedAt
+                ? new Date(agent.iremboAccountCreatedAt).toLocaleString()
+                : "—"
+            }
+          />
+          <Field label="Exam score" value={agent.examScore ?? "—"} />
           <Field label="Flags" value={flags} />
         </CardContent>
       </Card>

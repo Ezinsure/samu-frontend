@@ -267,6 +267,8 @@ export interface Agent {
   phone: string;
   email?: string;
   nidMasked: string;
+  /** Present when the API allows the viewer to see the full NID. */
+  nidNumber?: string;
   nidVerified: boolean;
   status: AgentStatus;
   networkRole?: "Agent candidate" | "Irembo agent";
