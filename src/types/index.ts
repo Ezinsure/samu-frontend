@@ -6,7 +6,8 @@ export type AppRole =
   | "MD_VIEWER"
   | "TERRITORY_COORDINATOR"
   | "COMMUNITY_OPPORTUNITY_ASSOCIATE"
-  | "AGENT";
+  | "AGENT"
+  | "IREMBO_PARTNER";
 
 /** Roles shown when creating/editing users (MD soft-removed). */
 export const PRODUCT_USER_ROLES: AppRole[] = [
@@ -15,9 +16,10 @@ export const PRODUCT_USER_ROLES: AppRole[] = [
   "TERRITORY_COORDINATOR",
   "COMMUNITY_OPPORTUNITY_ASSOCIATE",
   "AGENT",
+  "IREMBO_PARTNER",
 ];
 
-/** Roles Operations Manager may assign (never ADMIN). */
+/** Roles Operations Manager may assign (never ADMIN / Irembo partner). */
 export const OPS_ASSIGNABLE_USER_ROLES: AppRole[] = [
   "OPERATIONS_MANAGER",
   "TERRITORY_COORDINATOR",

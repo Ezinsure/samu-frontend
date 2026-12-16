@@ -426,6 +426,58 @@ export function getNavGroupsForRole(role: AppRole): NavGroup[] {
     ];
   }
 
+  if (role === "IREMBO_PARTNER") {
+    return [
+      {
+        id: "irembo",
+        label: "Irembo portal",
+        items: [
+          {
+            title: "Overview",
+            href: "/irembo",
+            icon: LayoutDashboard,
+          },
+          {
+            title: "Agents",
+            href: "/agents",
+            icon: Users,
+          },
+          {
+            title: "Visits",
+            href: "/visits",
+            icon: ClipboardCheck,
+          },
+          {
+            title: "Broadcasts",
+            href: "/broadcasts",
+            icon: Megaphone,
+            locked: true,
+            lockedReason: "Partner broadcast templates ship with evaluations",
+          },
+          {
+            title: "Evaluations",
+            href: "/irembo/evaluations",
+            icon: Award,
+            locked: true,
+            lockedReason: "Native evaluation builder is coming next",
+          },
+          {
+            title: "Visit forms",
+            href: "/irembo/visit-forms",
+            icon: ClipboardList,
+            locked: true,
+            lockedReason: "Visit form builder is coming next",
+          },
+          {
+            title: "App feedback",
+            href: "/app-feedback",
+            icon: MessageCircle,
+          },
+        ],
+      },
+    ];
+  }
+
   const effectiveRole = effectiveNavRole(role);
 
   const visibleGroups = NAV_GROUPS.map((group) => ({
