@@ -413,8 +413,6 @@ export function getNavGroupsForRole(role: AppRole): NavGroup[] {
             title: "Agent portal",
             href: "/agent",
             icon: Users,
-            locked: true,
-            lockedReason: "Agent portal is not enabled yet",
           },
           {
             title: "App feedback",
