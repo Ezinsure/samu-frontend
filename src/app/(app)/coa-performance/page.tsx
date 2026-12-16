@@ -726,7 +726,13 @@ export default function AdminCoaPerformancePage() {
                             openEvidence(item.metric.key, item.metric.label)
                           }
                         >
-                          View clients
+                          {item.metric.key === "ezinsure_agents_applied"
+                            ? "View applicants"
+                            : item.metric.key === "irembo_agents_applied"
+                              ? "View recruits"
+                              : item.metric.evidenceType === "file_upload"
+                                ? "View files"
+                                : "View clients"}
                         </Button>
                       </div>
                     </div>
@@ -1076,7 +1082,17 @@ export default function AdminCoaPerformancePage() {
       >
         <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Logged clients</DialogTitle>
+            <DialogTitle>
+              {evidenceMetricKey === "ezinsure_agents_applied"
+                ? "Logged applicants"
+                : evidenceMetricKey === "irembo_agents_applied"
+                  ? "Irembo recruits"
+                  : evidenceMetricKey &&
+                      report?.metrics.find((m) => m.key === evidenceMetricKey)
+                        ?.evidenceType === "file_upload"
+                    ? "Uploaded files"
+                    : "Logged clients"}
+            </DialogTitle>
             <DialogDescription>
               {evidenceMetricLabel ?? evidenceMetricKey ?? "Metric"} · {month} ·{" "}
               {evidenceTotal} total
