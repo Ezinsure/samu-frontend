@@ -95,6 +95,21 @@ export default function IremboPortalPage() {
             </Button>
           </CardContent>
         </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Agent movements</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm text-foreground-secondary">
+            <p>
+              Review approved district and cell moves, filter by period, and
+              export CSV for partner reporting.
+            </p>
+            <Button asChild size="sm" variant="secondary">
+              <Link href="/irembo/movements">Open movements</Link>
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );
