@@ -141,7 +141,9 @@ export interface AudienceResolveResult {
 
 export function canManageBroadcasts(viewer?: SessionUser | null) {
   return (
-    viewer?.role === "ADMIN" || viewer?.role === "OPERATIONS_MANAGER"
+    viewer?.role === "ADMIN" ||
+    viewer?.role === "OPERATIONS_MANAGER" ||
+    viewer?.role === "IREMBO_PARTNER"
   );
 }
 
