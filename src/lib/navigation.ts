@@ -184,6 +184,12 @@ const NETWORK: NavItem[] = [
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
   },
   {
+    title: "Location moves",
+    href: "/location-moves",
+    icon: MapPinned,
+    roles: ["ADMIN", "OPERATIONS_MANAGER", "TERRITORY_COORDINATOR"],
+  },
+  {
     title: "Support log",
     href: "/support",
     icon: HeadphonesIcon,
@@ -420,6 +426,11 @@ export function getNavGroupsForRole(role: AppRole): NavGroup[] {
             icon: Award,
           },
           {
+            title: "Work location",
+            href: "/agent/location",
+            icon: MapPinned,
+          },
+          {
             title: "App feedback",
             href: "/app-feedback",
             icon: MessageCircle,
@@ -459,6 +470,11 @@ export function getNavGroupsForRole(role: AppRole): NavGroup[] {
             title: "Evaluations",
             href: "/irembo/evaluations",
             icon: Award,
+          },
+          {
+            title: "Movements",
+            href: "/irembo/movements",
+            icon: MapPinned,
           },
           {
             title: "Visit forms",

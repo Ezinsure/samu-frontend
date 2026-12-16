@@ -62,6 +62,19 @@ export default function AgentPortalPage() {
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0">
+          <CardTitle className="text-base">Work location</CardTitle>
+          <Button asChild size="sm" variant="secondary">
+            <Link href="/agent/location">Request move</Link>
+          </Button>
+        </CardHeader>
+        <CardContent className="text-sm text-foreground-secondary">
+          District or cell changes need Admin or destination TC approval before
+          they apply.
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0">
           <CardTitle className="text-base">Evaluations</CardTitle>
           <Button asChild size="sm" variant="secondary">
             <Link href="/agent/evaluations">View all</Link>
