@@ -426,7 +426,7 @@ export function LogVariantFormDialog({
                       label={field.label}
                       typeKey={stockType}
                       required={field.required}
-                      allowManual
+                      allowManual={stockType !== "smartphone"}
                       value={stockUnitByField[field.key]}
                       manualSerial={values[field.key] ?? ""}
                       excludeIds={Object.entries(stockUnitByField)

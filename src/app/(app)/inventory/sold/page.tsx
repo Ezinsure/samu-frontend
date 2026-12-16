@@ -7,6 +7,7 @@ import {
   DataTable,
   type DataTableColumn,
 } from "@/components/shared/data-table";
+import { DocumentViewer } from "@/components/shared/document-viewer";
 import { ErrorState } from "@/components/shared/error-state";
 import { FilterBar } from "@/components/shared/filter-bar";
 import { FilterSelect } from "@/components/shared/filter-select";
@@ -24,6 +25,7 @@ import {
 } from "@/components/ui/sheet";
 import { InventorySubnav } from "@/features/inventory/inventory-subnav";
 import { roleLabelFor } from "@/lib/auth/session";
+import { getCoaEvidenceFileUrl } from "@/lib/api/coa-performance";
 import {
   canManageStock,
   downloadStockSalesCsv,
@@ -62,6 +64,9 @@ export default function InventorySoldPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<StockSaleRow | null>(null);
+  const [viewingEvidenceFileId, setViewingEvidenceFileId] = useState<
+    string | null
+  >(null);
   const [exporting, setExporting] = useState(false);
 
   const { filters, applied, key, setFilters, setPage } = useListFilters({
@@ -441,11 +446,39 @@ export default function InventorySoldPage() {
                     value={`${selected.refType} · ${selected.refId}`}
                   />
                 ) : null}
+                {selected.evidenceFileId ? (
+                  <div>
+                    <p className="text-xs text-muted-foreground">Proof file</p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      className="mt-1"
+                      onClick={() =>
+                        setViewingEvidenceFileId(selected.evidenceFileId ?? null)
+                      }
+                    >
+                      Open document
+                    </Button>
+                  </div>
+                ) : null}
               </div>
             </>
           ) : null}
         </SheetContent>
       </Sheet>
+
+      <DocumentViewer
+        open={Boolean(viewingEvidenceFileId)}
+        onOpenChange={(open) => {
+          if (!open) setViewingEvidenceFileId(null);
+        }}
+        loadSource={
+          viewingEvidenceFileId
+            ? () => getCoaEvidenceFileUrl(viewingEvidenceFileId)
+            : undefined
+        }
+      />
     </div>
   );
 }
