@@ -38,7 +38,7 @@ export function ReviewStep({
     <div className="space-y-3 text-sm">
       <ReviewRow label="Agent" value={agentName} />
       <ReviewRow label="Service covered" value={serviceLine} />
-      <ReviewRow label="Branding" value={brandingSummary} />
+      <ReviewRow label="Visit form" value={brandingSummary} />
       <ReviewRow
         label="GPS distance (preview)"
         value={distance != null ? `${Math.round(distance)}m` : "—"}

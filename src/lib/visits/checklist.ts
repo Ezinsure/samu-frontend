@@ -70,6 +70,26 @@ export function isBrandingChecklist(
     typeof row.jacket === "boolean" &&
     typeof row.badge === "boolean" &&
     typeof row.tariff === "boolean" &&
-    !("iremboTools" in row)
+    !("iremboTools" in row) &&
+    row.kind !== "form"
+  );
+}
+
+export function isFormChecklist(
+  value: unknown,
+): value is {
+  kind: "form";
+  templateVersionId: string;
+  answers: Record<string, unknown>;
+  labels?: Record<string, string>;
+} {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const row = value as Record<string, unknown>;
+  return (
+    row.kind === "form" &&
+    typeof row.templateVersionId === "string" &&
+    row.answers !== null &&
+    typeof row.answers === "object" &&
+    !Array.isArray(row.answers)
   );
 }

@@ -333,7 +333,15 @@ export interface Visit {
   supportNeeded?: string;
   flaggedReason?: string;
   /** Snapshot of readiness checklist at visit time */
-  checklist?: VisitBrandingChecklist | AgentServices;
+  checklist?:
+    | VisitBrandingChecklist
+    | AgentServices
+    | {
+        kind: "form";
+        templateVersionId: string;
+        answers: Record<string, unknown>;
+        labels?: Record<string, string>;
+      };
   photos?: Array<{
     id: string;
     name: string;
