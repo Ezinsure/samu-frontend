@@ -1,4 +1,4 @@
-import { apiRequest } from "@/lib/http/client";
+import { API_BASE_URL, apiRequest } from "@/lib/http/client";
 import { apiRequestList } from "@/lib/http/list";
 import { runMutation, type MutationResult } from "@/lib/http/mutation";
 import type { Paginated, SessionUser } from "@/types";
@@ -215,6 +215,21 @@ export function listBroadcastDeliveries(
     `/broadcasts/${encodeURIComponent(campaignId)}/deliveries`,
     { query },
   );
+}
+
+export async function downloadBroadcastDeliveriesCsv(
+  campaignId: string,
+): Promise<void> {
+  const url = `${API_BASE_URL}/api/v1/broadcasts/${encodeURIComponent(campaignId)}/deliveries.csv`;
+  const res = await fetch(url, { credentials: "include" });
+  if (!res.ok) throw new Error(`Export failed (${res.status})`);
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = objectUrl;
+  a.download = `broadcast-${campaignId}-deliveries.csv`;
+  a.click();
+  URL.revokeObjectURL(objectUrl);
 }
 
 export function processBroadcast(
