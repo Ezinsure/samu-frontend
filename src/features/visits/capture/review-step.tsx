@@ -12,7 +12,8 @@ function ReviewRow({ label, value }: { label: string; value: string }) {
 
 interface ReviewStepProps {
   agentName: string;
-  purpose: string;
+  serviceLine: string;
+  brandingSummary: string;
   distance: number | null;
   validation: VisitValidation | null;
   photoCount: number;
@@ -24,7 +25,8 @@ interface ReviewStepProps {
 /** Step 5: read-only summary before submitting. */
 export function ReviewStep({
   agentName,
-  purpose,
+  serviceLine,
+  brandingSummary,
   distance,
   validation,
   photoCount,
@@ -35,7 +37,8 @@ export function ReviewStep({
   return (
     <div className="space-y-3 text-sm">
       <ReviewRow label="Agent" value={agentName} />
-      <ReviewRow label="Purpose" value={purpose} />
+      <ReviewRow label="Service covered" value={serviceLine} />
+      <ReviewRow label="Branding" value={brandingSummary} />
       <ReviewRow
         label="GPS distance (preview)"
         value={distance != null ? `${Math.round(distance)}m` : "—"}
@@ -48,10 +51,9 @@ export function ReviewStep({
       <ReviewRow label="Activities" value={activities} />
       <ReviewRow label="Outcome" value={outcome} />
       <p className="rounded-[var(--radius-md)] border border-border bg-background p-3 text-xs text-foreground-secondary">
-        Submitting stores the visit, updates the agent&apos;s last visit and
-        checklist snapshot, queues an SMS confirmation, and opens a fraud flag
-        if the server-checked GPS distance exceeds the {thresholdMeters}m
-        threshold.
+        Submitting stores the visit, updates the agent&apos;s last visit,
+        queues an SMS confirmation, and opens a fraud flag if the
+        server-checked GPS distance exceeds the {thresholdMeters}m threshold.
       </p>
     </div>
   );

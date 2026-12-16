@@ -44,7 +44,7 @@ export default function VisitDetailPage() {
 
           <PageHeader
             title={detail.agentName}
-            description={`${detail.purpose} · ${format(new Date(detail.startedAt), "dd MMM yyyy HH:mm")} · ${detail.durationMinutes} min`}
+            description={`${detail.purpose === "Agent Visit" ? "Field visit" : detail.purpose} · ${format(new Date(detail.startedAt), "dd MMM yyyy HH:mm")} · ${detail.durationMinutes} min`}
             actions={
               <div className="flex flex-wrap gap-2">
                 <StatusBadge
