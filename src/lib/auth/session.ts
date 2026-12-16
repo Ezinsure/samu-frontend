@@ -26,6 +26,7 @@ const ROLE_LABELS: Record<AppRole, string> = {
   TERRITORY_COORDINATOR: "Territory Coordinator",
   COMMUNITY_OPPORTUNITY_ASSOCIATE: "Community Opportunity Associate",
   AGENT: "Agent",
+  IREMBO_PARTNER: "Irembo Partner",
 };
 
 export function roleLabelFor(role: AppRole): string {
@@ -62,6 +63,7 @@ export function toSessionUser(user: ApiUser): SessionUser {
 
 export function homePathForRole(role: AppRole): string {
   if (role === "AGENT") return "/agent";
+  if (role === "IREMBO_PARTNER") return "/irembo";
   return "/dashboard";
 }
 

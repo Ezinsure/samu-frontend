@@ -346,6 +346,19 @@ export function canAccessPath(role: AppRole, pathname: string): boolean {
     );
   }
 
+  if (role === "IREMBO_PARTNER") {
+    const allowed = [
+      "/irembo",
+      "/agents",
+      "/visits",
+      "/profile",
+      "/app-feedback",
+    ];
+    return allowed.some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+    );
+  }
+
   const effectiveRole: AppRole =
     role === "OPERATIONS_MANAGER" || role === "MD_VIEWER" ? "ADMIN" : role;
 
