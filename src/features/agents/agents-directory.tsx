@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Download, Plus } from "lucide-react";
-import { toast } from "sonner";
 import { ALL_VALUE } from "@/components/shared/filter-select";
 import { ErrorState } from "@/components/shared/error-state";
 import { FilterBar } from "@/components/shared/filter-bar";
@@ -13,12 +12,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/lib/auth/auth-context";
 import {
   canCreateAgents,
+  canExportAgents,
   canManageAgents,
   getAgentFilterOptions,
   getAgents,
 } from "@/lib/api";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { useDebouncedValue } from "@/lib/hooks/use-debounced-value";
+import { AgentExportDialog } from "./agent-export-dialog";
 import {
   AgentFilters,
   INITIAL_AGENT_FILTERS,
@@ -36,9 +37,11 @@ export function AgentsDirectory() {
   const { user } = useAuth();
   const canCreate = canCreateAgents(user);
   const canManage = canManageAgents(user);
+  const canExport = canExportAgents(user);
   const isTc = user?.role === "TERRITORY_COORDINATOR";
 
   const [filters, setFilters] = useState(INITIAL_AGENT_FILTERS);
+  const [exportOpen, setExportOpen] = useState(false);
   const search = useDebouncedValue(filters.search);
 
   /** Any filter change returns to page 1; page changes keep the filters. */
@@ -85,18 +88,16 @@ export function AgentsDirectory() {
         }
         actions={
           <>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() =>
-                toast.info("Export is not available yet", {
-                  description: "Agent directory export is planned for a later phase.",
-                })
-              }
-            >
-              <Download className="h-4 w-4" />
-              Export
-            </Button>
+            {canExport ? (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setExportOpen(true)}
+              >
+                <Download className="h-4 w-4" />
+                Export
+              </Button>
+            ) : null}
             {canCreate ? (
               <Button asChild>
                 <Link href="/agents/new">
@@ -108,6 +109,15 @@ export function AgentsDirectory() {
           </>
         }
       />
+
+      {canExport ? (
+        <AgentExportDialog
+          open={exportOpen}
+          onClose={() => setExportOpen(false)}
+          filters={filters}
+          search={search}
+        />
+      ) : null}
 
       <FilterBar
         searchValue={filters.search}
