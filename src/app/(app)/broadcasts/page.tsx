@@ -26,6 +26,7 @@ import {
   canManageBroadcasts,
   type BroadcastPeriodType,
   createBroadcast,
+  downloadBroadcastDeliveriesCsv,
   getBroadcastMeta,
   listBroadcastDeliveries,
   listBroadcastUsers,
@@ -1243,6 +1244,33 @@ export default function BroadcastsPage() {
                     </pre>
                   </div>
                 </details>
+
+                <div className="flex justify-end">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={!detailCampaign || deliveryTotal === 0}
+                    onClick={() => {
+                      void (async () => {
+                        if (!detailCampaign) return;
+                        try {
+                          await downloadBroadcastDeliveriesCsv(
+                            detailCampaign.id,
+                          );
+                          toast.success("Deliveries CSV downloaded");
+                        } catch (err) {
+                          toast.error("CSV export failed", {
+                            description:
+                              err instanceof Error ? err.message : undefined,
+                          });
+                        }
+                      })();
+                    }}
+                  >
+                    Export CSV
+                  </Button>
+                </div>
 
                 {deliveryLoading ? (
                   <Skeleton className="h-48 w-full" />
