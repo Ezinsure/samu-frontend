@@ -101,9 +101,6 @@ const MY_WORK: NavItem[] = [
     href: "/activities",
     icon: ClipboardList,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
-    locked: true,
-    lockedForRoles: ["ADMIN"],
-    lockedReason: LAUNCH_LOCK,
   },
   {
     title: "Performance",
@@ -130,9 +127,6 @@ const MY_WORK: NavItem[] = [
     href: "/onboarding",
     icon: Handshake,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
-    locked: true,
-    lockedForRoles: ["ADMIN"],
-    lockedReason: LAUNCH_LOCK,
   },
   {
     title: "Sales",
@@ -150,9 +144,6 @@ const MY_WORK: NavItem[] = [
     href: "/feedback",
     icon: MessageCircleHeart,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
-    locked: true,
-    lockedForRoles: ["ADMIN"],
-    lockedReason: LAUNCH_LOCK,
   },
 ];
 
@@ -162,9 +153,6 @@ const SERVICES: NavItem[] = [
     href: "/services",
     icon: Layers,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
-    locked: true,
-    lockedForRoles: ["ADMIN"],
-    lockedReason: LAUNCH_LOCK,
   },
 ];
 
@@ -194,18 +182,12 @@ const NETWORK: NavItem[] = [
     href: "/visits",
     icon: ClipboardCheck,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
-    locked: true,
-    lockedForRoles: ["ADMIN"],
-    lockedReason: LAUNCH_LOCK,
   },
   {
     title: "Support log",
     href: "/support",
     icon: HeadphonesIcon,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
-    locked: true,
-    lockedForRoles: ["ADMIN"],
-    lockedReason: LAUNCH_LOCK,
   },
   {
     title: "Fraud review",
@@ -231,9 +213,6 @@ const LEGACY_FIELD: NavItem[] = [
     href: "/training",
     icon: GraduationCap,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
-    locked: true,
-    lockedForRoles: ["ADMIN"],
-    lockedReason: LAUNCH_LOCK,
   },
   {
     title: "Meetings",
@@ -285,36 +264,24 @@ const INSIGHTS: NavItem[] = [
     href: "/visit-coverage",
     icon: ClipboardCheck,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
-    locked: true,
-    lockedForRoles: ["ADMIN"],
-    lockedReason: LAUNCH_LOCK,
   },
   {
     title: "Maps",
     href: "/maps",
     icon: Map,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
-    locked: true,
-    lockedForRoles: ["ADMIN"],
-    lockedReason: LAUNCH_LOCK,
   },
   {
     title: "Monthly reports",
     href: "/monthly-reports",
     icon: FileBarChart,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
-    locked: true,
-    lockedForRoles: ["ADMIN"],
-    lockedReason: LAUNCH_LOCK,
   },
   {
     title: "Scorecards",
     href: "/scorecards",
     icon: Award,
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
-    locked: true,
-    lockedForRoles: ["ADMIN"],
-    lockedReason: LAUNCH_LOCK,
   },
 ];
 
