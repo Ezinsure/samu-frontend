@@ -57,7 +57,8 @@ export default function MyStockPage() {
 
   const { filters, applied, key, setFilters, setPage } = useListFilters({
     search: "",
-    status: "all",
+    /** Current stock by default — use Sold to see past sales. */
+    status: "with_holder",
   });
 
   const columns = useMemo(
