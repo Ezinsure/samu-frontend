@@ -42,8 +42,8 @@ export default function IremboPortalPage() {
           </CardHeader>
           <CardContent className="space-y-3 text-sm text-foreground-secondary">
             <p>
-              Browse TC visit reports. Dynamic visit question tabs authored by
-              Irembo will replace the interim branding checklist.
+              Browse TC visit reports and the published visit question tabs used
+              during capture.
             </p>
             <Button asChild size="sm" variant="secondary">
               <Link href="/visits">Open visits</Link>
@@ -55,10 +55,14 @@ export default function IremboPortalPage() {
           <CardHeader>
             <CardTitle className="text-base">Evaluations</CardTitle>
           </CardHeader>
-          <CardContent className="text-sm text-foreground-secondary">
-            Native evaluation campaigns and result dashboards will land in a
-            later phase. Broadcasts with external form links can bridge until
-            then.
+          <CardContent className="space-y-3 text-sm text-foreground-secondary">
+            <p>
+              Build native evaluation campaigns, publish for agents, review
+              scores and free-text answers, and broadcast optional Google links.
+            </p>
+            <Button asChild size="sm" variant="secondary">
+              <Link href="/irembo/evaluations">Open evaluations</Link>
+            </Button>
           </CardContent>
         </Card>
 
@@ -66,9 +70,29 @@ export default function IremboPortalPage() {
           <CardHeader>
             <CardTitle className="text-base">Visit form builder</CardTitle>
           </CardHeader>
-          <CardContent className="text-sm text-foreground-secondary">
-            Publish versioned tabs and question widgets that TCs see when
-            capturing a visit. Scaffolding is in place; the builder ships next.
+          <CardContent className="space-y-3 text-sm text-foreground-secondary">
+            <p>
+              Publish versioned tabs and question widgets that TCs see when
+              capturing a visit.
+            </p>
+            <Button asChild size="sm" variant="secondary">
+              <Link href="/irembo/visit-forms">Open visit forms</Link>
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Broadcasts</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm text-foreground-secondary">
+            <p>
+              Email agents about a new evaluation (include the SAMU link or an
+              external Google Form URL from the campaign).
+            </p>
+            <Button asChild size="sm" variant="secondary">
+              <Link href="/broadcasts">Open broadcasts</Link>
+            </Button>
           </CardContent>
         </Card>
       </div>

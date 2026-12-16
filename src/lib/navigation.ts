@@ -415,6 +415,11 @@ export function getNavGroupsForRole(role: AppRole): NavGroup[] {
             icon: Users,
           },
           {
+            title: "Evaluations",
+            href: "/agent/evaluations",
+            icon: Award,
+          },
+          {
             title: "App feedback",
             href: "/app-feedback",
             icon: MessageCircle,
@@ -449,15 +454,11 @@ export function getNavGroupsForRole(role: AppRole): NavGroup[] {
             title: "Broadcasts",
             href: "/broadcasts",
             icon: Megaphone,
-            locked: true,
-            lockedReason: "Partner broadcast templates ship with evaluations",
           },
           {
             title: "Evaluations",
             href: "/irembo/evaluations",
             icon: Award,
-            locked: true,
-            lockedReason: "Native evaluation builder is coming next",
           },
           {
             title: "Visit forms",

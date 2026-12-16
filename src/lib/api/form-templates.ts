@@ -19,6 +19,8 @@ export interface FormQuestion {
   required: boolean;
   options?: string[];
   sortOrder: number;
+  /** Present on Irembo/Admin views for evaluation grading keys. */
+  correctOption?: string;
 }
 
 export interface FormTab {

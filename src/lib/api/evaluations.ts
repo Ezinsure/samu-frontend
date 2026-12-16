@@ -1,0 +1,173 @@
+import { apiRequest } from "@/lib/http/client";
+import { runMutation, type MutationResult } from "@/lib/http/mutation";
+import type { FormTab } from "@/lib/api/form-templates";
+
+export type EvaluationStatus = "draft" | "open" | "closed";
+
+export interface EvaluationSubmissionSummary {
+  id: string;
+  scoreCorrect: number;
+  scoreTotal: number;
+  percent: number;
+  submittedAt: string;
+}
+
+export interface EvaluationCampaign {
+  id: string;
+  title: string;
+  description?: string;
+  templateVersionId: string;
+  status: EvaluationStatus;
+  externalLink?: string;
+  opensAt?: string;
+  closesAt?: string;
+  publishedAt?: string;
+  createdByUserId: string;
+  createdAt: string;
+  updatedAt: string;
+  submissionCount?: number;
+  averagePercent?: number | null;
+  templateVersion?: {
+    id: string;
+    version: number;
+    publishedAt?: string;
+    templateTitle?: string;
+  };
+  tabs?: FormTab[];
+  mySubmission?: EvaluationSubmissionSummary | null;
+}
+
+export interface EvaluationOverview {
+  openCampaigns: number;
+  closedCampaigns: number;
+  totalSubmissions: number;
+  averagePercent: number | null;
+  recent: EvaluationCampaign[];
+}
+
+export interface AgentEvaluationListItem {
+  id: string;
+  title: string;
+  description?: string;
+  status: EvaluationStatus;
+  externalLink?: string;
+  publishedAt?: string;
+  closesAt?: string;
+  mySubmission: EvaluationSubmissionSummary | null;
+  canSubmit: boolean;
+}
+
+export interface EvaluationResults {
+  campaign: EvaluationCampaign;
+  questions: Array<{
+    id: string;
+    tabId: string;
+    tabTitle: string;
+    type: string;
+    label: string;
+    correctOption?: string;
+  }>;
+  participants: Array<{
+    id: string;
+    agentUserId: string;
+    agentId?: string;
+    agentCode?: string;
+    agentName: string;
+    email: string;
+    scoreCorrect: number;
+    scoreTotal: number;
+    percent: number;
+    submittedAt: string;
+    freeText: Record<string, unknown>;
+    answers: Record<string, unknown>;
+  }>;
+}
+
+export function getEvaluationOverview(): Promise<EvaluationOverview> {
+  return apiRequest<EvaluationOverview>("/evaluations/overview");
+}
+
+export function listEvaluations(query?: {
+  status?: EvaluationStatus;
+}): Promise<EvaluationCampaign[]> {
+  return apiRequest<EvaluationCampaign[]>("/evaluations", { query });
+}
+
+export function getEvaluation(id: string): Promise<EvaluationCampaign> {
+  return apiRequest<EvaluationCampaign>(
+    `/evaluations/${encodeURIComponent(id)}`,
+  );
+}
+
+export function getEvaluationResults(id: string): Promise<EvaluationResults> {
+  return apiRequest<EvaluationResults>(
+    `/evaluations/${encodeURIComponent(id)}/results`,
+  );
+}
+
+export function createEvaluation(input: {
+  title: string;
+  description?: string;
+  externalLink?: string;
+  tabs: FormTab[];
+}): Promise<MutationResult<EvaluationCampaign>> {
+  return runMutation(() =>
+    apiRequest<EvaluationCampaign>("/evaluations", {
+      method: "POST",
+      body: input,
+    }),
+  );
+}
+
+export function publishEvaluation(
+  id: string,
+): Promise<MutationResult<EvaluationCampaign>> {
+  return runMutation(() =>
+    apiRequest<EvaluationCampaign>(
+      `/evaluations/${encodeURIComponent(id)}/publish`,
+      { method: "POST" },
+    ),
+  );
+}
+
+export function closeEvaluation(
+  id: string,
+): Promise<MutationResult<EvaluationCampaign>> {
+  return runMutation(() =>
+    apiRequest<EvaluationCampaign>(
+      `/evaluations/${encodeURIComponent(id)}/close`,
+      { method: "POST" },
+    ),
+  );
+}
+
+export function listMyEvaluations(): Promise<AgentEvaluationListItem[]> {
+  return apiRequest<AgentEvaluationListItem[]>("/evaluations/me");
+}
+
+export function getMyEvaluation(id: string): Promise<EvaluationCampaign> {
+  return apiRequest<EvaluationCampaign>(
+    `/evaluations/me/${encodeURIComponent(id)}`,
+  );
+}
+
+export function submitMyEvaluation(
+  id: string,
+  answers: Record<string, string | string[] | boolean | number | null>,
+): Promise<
+  MutationResult<{
+    id: string;
+    scoreCorrect: number;
+    scoreTotal: number;
+    percent: number;
+    submittedAt: string;
+    message: string;
+  }>
+> {
+  return runMutation(() =>
+    apiRequest(`/evaluations/me/${encodeURIComponent(id)}/submit`, {
+      method: "POST",
+      body: { answers },
+    }),
+  );
+}

@@ -1,12 +1,15 @@
 ﻿"use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/lib/auth/auth-context";
 import { apiRequest } from "@/lib/http/client";
+import { listMyEvaluations, type AgentEvaluationListItem } from "@/lib/api/evaluations";
 
 interface AttendanceRow {
   id: string;
@@ -19,14 +22,18 @@ interface AttendanceRow {
 export default function AgentPortalPage() {
   const { user } = useAuth();
   const [rows, setRows] = useState<AttendanceRow[]>([]);
+  const [evals, setEvals] = useState<AgentEvaluationListItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setRows(await apiRequest<AttendanceRow[]>("/training/me/attendance"));
-    } catch {
-      setRows([]);
+      const [attendance, evaluations] = await Promise.all([
+        apiRequest<AttendanceRow[]>("/training/me/attendance").catch(() => []),
+        listMyEvaluations().catch(() => [] as AgentEvaluationListItem[]),
+      ]);
+      setRows(attendance);
+      setEvals(evaluations);
     } finally {
       setLoading(false);
     }
@@ -36,11 +43,13 @@ export default function AgentPortalPage() {
     void load();
   }, [load]);
 
+  const openEvals = evals.filter((e) => e.canSubmit);
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Agent portal"
-        description="Your training attendance history. Use the check-in link from your coordinator to mark a new session."
+        description="Training attendance and open evaluations. Use check-in links from your coordinator for new sessions."
       />
       <Card>
         <CardHeader>
@@ -48,6 +57,38 @@ export default function AgentPortalPage() {
         </CardHeader>
         <CardContent className="text-sm text-foreground-secondary">
           {user?.name} ({user?.email})
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0">
+          <CardTitle className="text-base">Evaluations</CardTitle>
+          <Button asChild size="sm" variant="secondary">
+            <Link href="/agent/evaluations">View all</Link>
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <Skeleton className="h-16 w-full" />
+          ) : openEvals.length === 0 ? (
+            <p className="text-sm text-foreground-secondary">
+              No open evaluations right now.
+            </p>
+          ) : (
+            <ul className="space-y-2 text-sm">
+              {openEvals.map((row) => (
+                <li
+                  key={row.id}
+                  className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2 last:border-0"
+                >
+                  <span className="font-medium">{row.title}</span>
+                  <Button asChild size="sm">
+                    <Link href={`/agent/evaluations/${row.id}`}>Take now</Link>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
         </CardContent>
       </Card>
 
