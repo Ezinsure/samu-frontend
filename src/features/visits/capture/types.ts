@@ -1,17 +1,15 @@
+import type { UploadedVisitPhoto } from "@/lib/api";
 import type {
-  UploadedVisitPhoto,
-} from "@/lib/api";
-import type {
-  AgentServices,
   Coordinates,
   ServiceLine,
-  VisitPurpose,
+  VisitBrandingChecklist,
 } from "@/types";
+import { DEFAULT_BRANDING_CHECKLIST } from "@/lib/visits/checklist";
 
 export const CAPTURE_STEPS = [
   "Agent",
   "GPS",
-  "Checklist",
+  "Branding",
   "Evidence",
   "Review",
 ] as const;
@@ -26,10 +24,9 @@ export interface PhotoDraft {
 /** Form state shared by all wizard steps. */
 export interface VisitDraft {
   agentId: string;
-  purpose: VisitPurpose;
-  serviceLines: ServiceLine[];
-  /** `null` until edited — the agent's current services are used as the default. */
-  checklist: AgentServices | null;
+  /** Single COAP service line covered on this visit (defaults to Irembo). */
+  serviceLine: ServiceLine;
+  branding: VisitBrandingChecklist;
   activities: string;
   outcome: string;
   challenges: string;
@@ -39,9 +36,8 @@ export interface VisitDraft {
 
 export const INITIAL_VISIT_DRAFT: VisitDraft = {
   agentId: "",
-  purpose: "Ezinsure Support",
-  serviceLines: [],
-  checklist: null,
+  serviceLine: "irembo",
+  branding: { ...DEFAULT_BRANDING_CHECKLIST },
   activities: "",
   outcome: "",
   challenges: "",

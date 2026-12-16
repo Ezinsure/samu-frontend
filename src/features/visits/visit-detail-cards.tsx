@@ -40,7 +40,7 @@ export function VisitSummaryCard({ detail }: { detail: VisitDetail }) {
           </Field>
           {detail.serviceLines?.length ? (
             <div className="sm:col-span-2">
-              <Field label="COAP services covered">
+              <Field label="COAP service covered">
                 <p className="font-medium">
                   {detail.serviceLines.map(serviceLineLabel).join(", ")}
                 </p>

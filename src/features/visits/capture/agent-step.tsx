@@ -1,10 +1,8 @@
 import { FormField } from "@/components/shared/form-field";
 import { OptionSelect } from "@/components/shared/option-select";
-import { Checkbox } from "@/components/ui/checkbox";
 import type { AgentRow } from "@/lib/api";
 import { SERVICE_LINES } from "@/lib/coap/catalog";
-import { VISIT_PURPOSES } from "@/lib/visits/presentation";
-import type { VisitPurpose } from "@/types";
+import type { ServiceLine } from "@/types";
 import type { DraftChange, VisitDraft } from "./types";
 
 interface AgentStepProps {
@@ -15,9 +13,12 @@ interface AgentStepProps {
   startedAt: string;
 }
 
-const PURPOSE_OPTIONS = VISIT_PURPOSES.map((value) => ({ value, label: value }));
+const SERVICE_OPTIONS = SERVICE_LINES.map((line) => ({
+  value: line.id,
+  label: line.shortLabel,
+}));
 
-/** Step 1: which agent, why, and which COAP services were covered. */
+/** Step 1: which agent and which COAP service line was covered. */
 export function AgentStep({
   draft,
   onChange,
@@ -31,8 +32,7 @@ export function AgentStep({
         <OptionSelect
           id="agent"
           value={draft.agentId}
-          // A new agent means a new checklist baseline.
-          onChange={(agentId) => onChange({ agentId, checklist: null })}
+          onChange={(agentId) => onChange({ agentId })}
           placeholder="Select agent to visit"
           options={agents.map((agent) => ({
             value: agent.id,
@@ -41,39 +41,16 @@ export function AgentStep({
         />
       </FormField>
 
-      <FormField label="Visit purpose" htmlFor="purpose">
+      <FormField label="COAP service covered" htmlFor="service-line">
         <OptionSelect
-          id="purpose"
-          value={draft.purpose}
-          onChange={(purpose) => onChange({ purpose: purpose as VisitPurpose })}
-          options={PURPOSE_OPTIONS}
+          id="service-line"
+          value={draft.serviceLine}
+          onChange={(serviceLine) =>
+            onChange({ serviceLine: serviceLine as ServiceLine })
+          }
+          options={SERVICE_OPTIONS}
         />
       </FormField>
-
-      <div className="space-y-2">
-        <p className="text-sm font-medium">COAP services covered (optional)</p>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {SERVICE_LINES.map((line) => (
-            <label
-              key={line.id}
-              className="flex cursor-pointer items-center gap-3 rounded-[var(--radius-md)] border border-border px-3 py-2.5"
-            >
-              <Checkbox
-                checked={draft.serviceLines.includes(line.id)}
-                onCheckedChange={(checked) =>
-                  onChange({
-                    serviceLines:
-                      checked === true
-                        ? [...draft.serviceLines, line.id]
-                        : draft.serviceLines.filter((id) => id !== line.id),
-                  })
-                }
-              />
-              <span className="text-sm">{line.shortLabel}</span>
-            </label>
-          ))}
-        </div>
-      </div>
 
       {selectedAgent ? (
         <div className="rounded-[var(--radius-md)] border border-border bg-background p-3 text-sm">

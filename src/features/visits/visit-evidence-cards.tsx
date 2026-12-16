@@ -3,7 +3,12 @@ import { AlertTriangle, Camera } from "lucide-react";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { VisitDetail } from "@/lib/api";
-import { CHECKLIST_ITEMS } from "@/lib/visits/checklist";
+import {
+  BRANDING_CHECKLIST_ITEMS,
+  CHECKLIST_ITEMS,
+  isBrandingChecklist,
+} from "@/lib/visits/checklist";
+import type { AgentServices } from "@/types";
 
 function YesNoRow({ label, ok }: { label: string; ok: boolean }) {
   return (
@@ -64,23 +69,41 @@ export function VisitEvidenceCard({ detail }: { detail: VisitDetail }) {
   );
 }
 
-/** Readiness checklist snapshot captured at visit time. */
+/** Branding or legacy readiness checklist snapshot captured at visit time. */
 export function VisitChecklistCard({ detail }: { detail: VisitDetail }) {
   const checklist = detail.checklist;
+  const branding = checklist && isBrandingChecklist(checklist) ? checklist : null;
+  const legacy =
+    checklist && !branding ? (checklist as AgentServices) : null;
+
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Readiness checklist</CardTitle>
+        <CardTitle>{branding ? "Branding checklist" : "Readiness checklist"}</CardTitle>
       </CardHeader>
       <CardContent>
-        {checklist ? (
+        {branding ? (
+          <div>
+            {BRANDING_CHECKLIST_ITEMS.map((item) => (
+              <YesNoRow
+                key={item.key}
+                label={item.label}
+                ok={branding[item.key]}
+              />
+            ))}
+          </div>
+        ) : legacy ? (
           <div>
             {CHECKLIST_ITEMS.map((item) => (
-              <YesNoRow key={item.key} label={item.label} ok={checklist[item.key]} />
+              <YesNoRow
+                key={item.key}
+                label={item.label}
+                ok={Boolean(legacy[item.key])}
+              />
             ))}
             <div className="flex items-center justify-between gap-3 py-2 text-sm">
               <span>Internet type</span>
-              <span className="font-medium">{checklist.internetType ?? "—"}</span>
+              <span className="font-medium">{legacy.internetType ?? "—"}</span>
             </div>
           </div>
         ) : (

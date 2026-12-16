@@ -8,7 +8,6 @@ import {
 } from "@/lib/http/mutation";
 import type {
   Agent,
-  AgentServices,
   Coordinates,
   ListQuery,
   Paginated,
@@ -16,6 +15,7 @@ import type {
   SessionUser,
   SmsConfirmationStatus,
   Visit,
+  VisitBrandingChecklist,
   VisitPurpose,
   VisitValidation,
 } from "@/types";
@@ -67,7 +67,8 @@ export interface UploadedVisitPhoto {
 
 export interface VisitCaptureInput {
   agentId: string;
-  purpose: VisitPurpose;
+  /** Optional — API defaults to "Agent Visit" when omitted. */
+  purpose?: VisitPurpose;
   startedAt: string;
   endedAt: string;
   /** The API recomputes distance vs the agent's registered location. */
@@ -76,7 +77,7 @@ export interface VisitCaptureInput {
   outcome: string;
   challenges?: string;
   supportNeeded?: string;
-  checklist: AgentServices;
+  checklist: VisitBrandingChecklist;
   photos: UploadedVisitPhoto[];
   deviceInfo?: string;
   serviceLines?: ServiceLine[];

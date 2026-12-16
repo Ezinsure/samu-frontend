@@ -34,6 +34,7 @@ export type AgentStatus =
 export type ComplianceTone = "green" | "yellow" | "red";
 
 export type VisitPurpose =
+  | "Agent Visit"
   | "Ezinsure Support"
   | "Performance Review"
   | "Problem Solving"
@@ -111,6 +112,13 @@ export interface AgentServices {
   cleanCookingTools?: boolean;
   /** COAP: can support Starlink offering */
   starlinkReady?: boolean;
+}
+
+/** Interim visit branding checklist (jacket / badge / tariff). */
+export interface VisitBrandingChecklist {
+  jacket: boolean;
+  badge: boolean;
+  tariff: boolean;
 }
 
 /** COAP programme service lines */
@@ -323,7 +331,7 @@ export interface Visit {
   supportNeeded?: string;
   flaggedReason?: string;
   /** Snapshot of readiness checklist at visit time */
-  checklist?: AgentServices;
+  checklist?: VisitBrandingChecklist | AgentServices;
   photos?: Array<{
     id: string;
     name: string;
