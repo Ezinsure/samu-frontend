@@ -951,6 +951,12 @@ export function getStockTransfers(query: {
   kind?: "assignment" | "return";
   toUserId?: string;
   fromUserId?: string;
+  /** Match either assignee or sender. */
+  userId?: string;
+  search?: string;
+  createdFrom?: string;
+  createdTo?: string;
+  sort?: "newest" | "oldest";
   mine?: boolean;
   direction?: "incoming" | "outgoing";
 } = {}): Promise<Paginated<StockTransfer>> {

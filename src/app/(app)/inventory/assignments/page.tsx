@@ -4,16 +4,19 @@ import { useMemo } from "react";
 import Link from "next/link";
 import { FilterBar } from "@/components/shared/filter-bar";
 import { FilterSelect } from "@/components/shared/filter-select";
+import { OptionSelect } from "@/components/shared/option-select";
 import { PageHeader } from "@/components/shared/page-header";
 import { PermissionDenied } from "@/components/shared/permission-denied";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { CoapListTable } from "@/features/coap/coap-list-table";
 import type { DataTableColumn } from "@/components/shared/data-table";
 import { InventorySubnav } from "@/features/inventory/inventory-subnav";
 import {
   canManageStock,
   formatTransferContents,
+  getAssignableHolders,
   getStockTransfers,
   isQuantityTransfer,
   transferStatusLabel,
@@ -35,12 +38,35 @@ const STATUS_OPTIONS = [
   { value: "cancelled", label: "Cancelled" },
 ];
 
+const SORT_OPTIONS = [
+  { value: "newest", label: "Newest first" },
+  { value: "oldest", label: "Oldest first" },
+];
+
 export default function InventoryAssignmentsPage() {
   const { user } = useAuth();
   const { filters, applied, key, setFilters, setPage } = useListFilters({
     search: "",
     status: "all",
+    userId: "all",
+    from: "",
+    to: "",
+    sort: "newest",
   });
+
+  const holders = useUserData(
+    () => getAssignableHolders(),
+    "inventory-assignable-holders",
+  );
+
+  const userOptions = useMemo(
+    () =>
+      (holders.data ?? []).map((holder) => ({
+        value: holder.id,
+        label: `${holder.name} · ${holder.role.replaceAll("_", " ")}`,
+      })),
+    [holders.data],
+  );
 
   const columns = useMemo((): DataTableColumn<StockTransfer>[] => {
     return [
@@ -131,6 +157,11 @@ export default function InventoryAssignmentsPage() {
         pageSize: PAGE_SIZE,
         kind: "assignment",
         status: filterValue<StockTransferStatus>(applied.status),
+        userId: filterValue(applied.userId),
+        search: applied.search.trim() || undefined,
+        createdFrom: applied.from || undefined,
+        createdTo: applied.to || undefined,
+        sort: applied.sort === "oldest" ? "oldest" : "newest",
       }),
     `inventory-assignments:${key}`,
   );
@@ -146,14 +177,51 @@ export default function InventoryAssignmentsPage() {
       <InventorySubnav />
 
       <FilterBar
+        searchValue={filters.search}
+        onSearchChange={(search) => setFilters({ search })}
+        searchPlaceholder="Search assignee, serial, note…"
         filters={
-          <FilterSelect
-            placeholder="Status"
-            value={filters.status}
-            allLabel="All statuses"
-            options={STATUS_OPTIONS}
-            onChange={(status) => setFilters({ status })}
-          />
+          <>
+            <label className="space-y-1 text-xs text-muted-foreground">
+              From
+              <Input
+                type="date"
+                value={filters.from}
+                onChange={(e) => setFilters({ from: e.target.value })}
+                className="h-9 w-[150px]"
+              />
+            </label>
+            <label className="space-y-1 text-xs text-muted-foreground">
+              To
+              <Input
+                type="date"
+                value={filters.to}
+                onChange={(e) => setFilters({ to: e.target.value })}
+                className="h-9 w-[150px]"
+              />
+            </label>
+            <FilterSelect
+              placeholder="Status"
+              value={filters.status}
+              allLabel="All statuses"
+              options={STATUS_OPTIONS}
+              onChange={(status) => setFilters({ status })}
+            />
+            <FilterSelect
+              placeholder="User"
+              value={filters.userId}
+              allLabel="All users"
+              options={userOptions}
+              onChange={(userId) => setFilters({ userId })}
+              widthClass="w-[220px]"
+            />
+            <OptionSelect
+              value={filters.sort}
+              onChange={(sort) => setFilters({ sort })}
+              options={SORT_OPTIONS}
+              placeholder="Sort"
+            />
+          </>
         }
       />
 
