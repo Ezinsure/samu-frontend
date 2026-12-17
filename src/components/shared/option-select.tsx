@@ -14,6 +14,8 @@ interface OptionSelectProps {
   id?: string;
   placeholder?: string;
   disabled?: boolean;
+  /** Tailwind width class for the trigger (default full width). */
+  widthClass?: string;
 }
 
 /** Plain single-select for forms (no "All" entry — see `FilterSelect` for filters). */
@@ -24,10 +26,11 @@ export function OptionSelect({
   id,
   placeholder,
   disabled,
+  widthClass,
 }: OptionSelectProps) {
   return (
     <Select value={value} onValueChange={onChange} disabled={disabled}>
-      <SelectTrigger id={id}>
+      <SelectTrigger id={id} className={widthClass}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>

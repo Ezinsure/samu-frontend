@@ -239,14 +239,14 @@ export default function InventoryAssignmentsPage() {
         onSearchChange={(search) => setFilters({ search })}
         searchPlaceholder="Search assignee, serial, note…"
         filters={
-          <>
+          <div className="flex flex-wrap items-end gap-2">
             <label className="space-y-1 text-xs text-muted-foreground">
               From
               <Input
                 type="date"
                 value={filters.from}
                 onChange={(e) => setFilters({ from: e.target.value })}
-                className="h-9 w-[150px]"
+                className="h-11 w-[148px]"
               />
             </label>
             <label className="space-y-1 text-xs text-muted-foreground">
@@ -255,7 +255,7 @@ export default function InventoryAssignmentsPage() {
                 type="date"
                 value={filters.to}
                 onChange={(e) => setFilters({ to: e.target.value })}
-                className="h-9 w-[150px]"
+                className="h-11 w-[148px]"
               />
             </label>
             <FilterSelect
@@ -264,6 +264,7 @@ export default function InventoryAssignmentsPage() {
               allLabel="All statuses"
               options={STATUS_OPTIONS}
               onChange={(status) => setFilters({ status })}
+              widthClass="w-[150px]"
             />
             <FilterSelect
               placeholder="User"
@@ -271,15 +272,16 @@ export default function InventoryAssignmentsPage() {
               allLabel="All users"
               options={userOptions}
               onChange={(userId) => setFilters({ userId })}
-              widthClass="w-[220px]"
+              widthClass="w-[200px]"
             />
             <OptionSelect
               value={filters.sort}
               onChange={(sort) => setFilters({ sort })}
               options={SORT_OPTIONS}
               placeholder="Sort"
+              widthClass="w-[140px]"
             />
-          </>
+          </div>
         }
       />
 
