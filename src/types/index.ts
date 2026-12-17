@@ -279,6 +279,11 @@ export interface Agent {
   nidMasked: string;
   /** Present when the API allows the viewer to see the full NID. */
   nidNumber?: string;
+  /**
+   * When the API allows full NID: false means only a historical mask exists
+   * and the number must be re-entered to store encrypted ciphertext.
+   */
+  nidFullAvailable?: boolean;
   nidVerified: boolean;
   status: AgentStatus;
   networkRole?: "Agent candidate" | "Irembo agent";
