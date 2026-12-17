@@ -41,6 +41,9 @@ export default function TrainingPage() {
   const isTc = user?.role === "TERRITORY_COORDINATOR";
 
   const [sessions, setSessions] = useState<TrainingSessionSummary[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const pageSize = 50;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -58,13 +61,15 @@ export default function TrainingPage() {
     setLoading(true);
     setError(null);
     try {
-      setSessions(await listTrainingSessions());
+      const result = await listTrainingSessions({ page, pageSize });
+      setSessions(result.data);
+      setTotal(result.total);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load sessions");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page]);
 
   useEffect(() => {
     void load();
@@ -162,7 +167,7 @@ export default function TrainingPage() {
 
       {!loading && !error && sessions.length > 0 ? (
         <div className="grid gap-3 sm:grid-cols-3">
-          <KpiCard title="Sessions" value={sessions.length} />
+          <KpiCard title="Sessions" value={total} />
           <KpiCard
             title="Average attendance"
             value={averageRate != null ? `${averageRate}%` : "—"}
@@ -253,6 +258,33 @@ export default function TrainingPage() {
                 </div>
               </div>
             ))}
+            {total > pageSize ? (
+              <div className="flex items-center justify-between gap-3 pt-3">
+                <p className="text-xs text-foreground-muted">
+                  Page {page} of {Math.ceil(total / pageSize)} · {total} total
+                </p>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={page * pageSize >= total}
+                    onClick={() => setPage((p) => p + 1)}
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            ) : null}
           </CardContent>
         </Card>
       )}
