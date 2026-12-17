@@ -68,8 +68,9 @@ export default function AgentPortalPage() {
           </Button>
         </CardHeader>
         <CardContent className="text-sm text-foreground-secondary">
-          When a coordinator records a visit, you receive an email asking you to
-          confirm or dispute it here.
+          When a coordinator records a visit, you get an email with a secure
+          link to confirm or dispute — no sign-in required. You can also respond
+          here after signing in.
         </CardContent>
       </Card>
 
