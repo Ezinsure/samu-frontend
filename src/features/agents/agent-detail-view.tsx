@@ -19,6 +19,7 @@ import {
 import { AgentAssignmentsTab, AgentVisitsTab } from "./agent-history-tabs";
 import { AgentOverviewTab } from "./agent-overview-tab";
 import { AgentPipelineActions } from "./agent-pipeline-actions";
+import { AgentPortalAccountAction } from "./agent-portal-account-action";
 import { AgentServicesTab } from "./agent-services-tab";
 
 /** Full agent profile: status badges plus overview/services/history tabs. */
@@ -27,11 +28,13 @@ export function AgentDetailView({
   canManage,
   viewer,
   onAgentUpdated,
+  onDetailRefresh,
 }: {
   detail: AgentDetail;
   canManage: boolean;
   viewer?: SessionUser | null;
   onAgentUpdated?: (agent: Agent) => void;
+  onDetailRefresh?: () => void;
 }) {
   const { agent } = detail;
   const canCapture = canCaptureVisits(viewer);
@@ -85,6 +88,12 @@ export function AgentDetailView({
         agent={agent}
         viewer={viewer}
         onAgentUpdated={onAgentUpdated}
+      />
+
+      <AgentPortalAccountAction
+        detail={detail}
+        viewer={viewer}
+        onCreated={onDetailRefresh}
       />
 
       <Tabs defaultValue="overview">
