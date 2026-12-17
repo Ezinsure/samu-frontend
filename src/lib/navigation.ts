@@ -477,6 +477,11 @@ export function getNavGroupsForRole(role: AppRole): NavGroup[] {
             icon: Award,
           },
           {
+            title: "Training",
+            href: "/training",
+            icon: GraduationCap,
+          },
+          {
             title: "Movements",
             href: "/irembo/movements",
             icon: MapPinned,

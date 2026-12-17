@@ -353,9 +353,12 @@ export function canAccessPath(role: AppRole, pathname: string): boolean {
       "/agents",
       "/visits",
       "/broadcasts",
+      "/training", // read-only attendance reports
       "/profile",
       "/app-feedback",
     ];
+    // The /training/attend/ check-in page is agent-only.
+    if (pathname.startsWith("/training/attend/")) return false;
     // /irembo/* (evaluations, visit-forms, movements, …) covered by /irembo prefix.
     return allowed.some(
       (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
