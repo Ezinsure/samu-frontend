@@ -1,9 +1,15 @@
 ﻿"use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { EmptyState } from "@/components/shared/empty-state";
+import { ErrorState } from "@/components/shared/error-state";
+import { KpiCard } from "@/components/shared/kpi-card";
 import { PageHeader } from "@/components/shared/page-header";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -13,119 +19,83 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  createTrainingSession,
+  listTrainingSessions,
+  trainingAttendanceUrl,
+  type TrainingSessionSummary,
+} from "@/lib/api/training";
 import { useAuth } from "@/lib/auth/auth-context";
 import { apiRequest } from "@/lib/http/client";
 
-interface GapsPayload {
-  session: {
-    id: string;
-    title: string | null;
-    sessionDate: string;
-    attendanceToken?: string | null;
-    attendanceOpen?: boolean;
-  } | null;
-  attended: Array<{ id: string; name: string; code: string; email?: string | null }>;
-  missing: Array<{ id: string; name: string; code: string; email?: string | null }>;
-}
-
-interface SessionRow {
-  id: string;
-  title: string | null;
-  sessionDate: string;
-  attendanceToken: string | null;
-  attendanceOpen: boolean;
-  attendanceCount: number;
-}
-
-function attendanceUrl(token: string) {
-  if (typeof window === "undefined") return `/training/attend/${token}`;
-  return `${window.location.origin}/training/attend/${token}`;
-}
-
-const selectClass =
-  "flex h-10 w-full max-w-md rounded-[var(--radius-md)] border border-border bg-surface px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary-600/30";
+const today = () => new Date().toISOString().slice(0, 10);
 
 export default function TrainingPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
-  const canManage =
+  // Ops, MD and Irembo see everything but cannot create or change sessions.
+  const canCreate =
     user?.role === "ADMIN" || user?.role === "TERRITORY_COORDINATOR";
+  const isTc = user?.role === "TERRITORY_COORDINATOR";
 
-  const [title, setTitle] = useState("");
-  const [sessionDate, setSessionDate] = useState(
-    new Date().toISOString().slice(0, 10),
-  );
-  const [emailsText, setEmailsText] = useState("");
-  const [gaps, setGaps] = useState<GapsPayload | null>(null);
-  const [sessions, setSessions] = useState<SessionRow[]>([]);
-  const [selectedSessionId, setSelectedSessionId] = useState<string>("");
+  const [sessions, setSessions] = useState<TrainingSessionSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [newTitle, setNewTitle] = useState("");
-  const [newDate, setNewDate] = useState(
-    new Date().toISOString().slice(0, 10),
-  );
+  const [newDate, setNewDate] = useState(today());
 
-  const loadGaps = useCallback(async (sessionId?: string) => {
-    const query = sessionId
-      ? `?sessionId=${encodeURIComponent(sessionId)}`
-      : "";
-    const data = await apiRequest<GapsPayload>(
-      `/training/attendance/gaps${query}`,
-    );
-    setGaps(data);
-    if (data.session?.id) setSelectedSessionId(data.session.id);
+  const [uploadTitle, setUploadTitle] = useState("");
+  const [uploadDate, setUploadDate] = useState(today());
+  const [emailsText, setEmailsText] = useState("");
+  const [uploading, setUploading] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setSessions(await listTrainingSessions());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load sessions");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const loadSessions = useCallback(async () => {
-    if (!canManage) return;
-    const data = await apiRequest<SessionRow[]>("/training/sessions");
-    setSessions(data);
-    setSelectedSessionId((current) => current || data[0]?.id || "");
-  }, [canManage]);
-
   useEffect(() => {
-    void loadSessions().catch(() => undefined);
-  }, [loadSessions]);
-
-  useEffect(() => {
-    if (!selectedSessionId && sessions.length === 0) {
-      void loadGaps().catch(() => undefined);
-      return;
-    }
-    if (!selectedSessionId) return;
-    void loadGaps(selectedSessionId).catch(() => undefined);
-  }, [loadGaps, selectedSessionId, sessions.length]);
+    void load();
+  }, [load]);
 
   async function onCreateSession(event: React.FormEvent) {
     event.preventDefault();
     setCreating(true);
-    try {
-      const created = await apiRequest<SessionRow>("/training/sessions", {
-        method: "POST",
-        body: { title: newTitle, sessionDate: newDate },
-      });
-      toast.success("Session created");
-      setNewTitle("");
-      setCreateOpen(false);
-      setSelectedSessionId(created.id);
-      await loadSessions();
-      await loadGaps(created.id);
-      if (created.attendanceToken) {
+    const result = await createTrainingSession({
+      title: newTitle,
+      sessionDate: newDate,
+    });
+    setCreating(false);
+    if (!result.ok) {
+      toast.error("Could not create session", { description: result.error });
+      return;
+    }
+    toast.success("Session created");
+    setNewTitle("");
+    setCreateOpen(false);
+    if (result.data.attendanceToken) {
+      try {
         await navigator.clipboard.writeText(
-          attendanceUrl(created.attendanceToken),
+          trainingAttendanceUrl(result.data.attendanceToken),
         );
         toast.success("Attendance link copied");
+      } catch {
+        // Clipboard can be blocked; the link is still on the session page.
       }
-    } catch (error) {
-      toast.error("Could not create session", {
-        description: error instanceof Error ? error.message : undefined,
-      });
-    } finally {
-      setCreating(false);
     }
+    void load();
   }
 
   async function onUpload(event: React.FormEvent) {
@@ -134,33 +104,55 @@ export default function TrainingPage() {
       .split(/[\n,;]+/)
       .map((e) => e.trim())
       .filter(Boolean);
+    setUploading(true);
     try {
       const result = await apiRequest<{
         matchedAgents: number;
         unmatchedEmails: string[];
       }>("/training/attendance/upload", {
         method: "POST",
-        body: { title: title || undefined, sessionDate, emails },
+        body: {
+          title: uploadTitle || undefined,
+          sessionDate: uploadDate,
+          emails,
+        },
       });
       toast.success(
         `Uploaded — matched ${result.matchedAgents}, unmatched ${result.unmatchedEmails.length}`,
       );
-      await loadSessions();
-      await loadGaps(selectedSessionId || undefined);
-    } catch (error) {
+      setEmailsText("");
+      void load();
+    } catch (err) {
       toast.error("Upload failed", {
-        description: error instanceof Error ? error.message : undefined,
+        description: err instanceof Error ? err.message : undefined,
       });
+    } finally {
+      setUploading(false);
     }
   }
+
+  const rated = sessions.filter((s) => s.attendanceRate != null);
+  const averageRate =
+    rated.length === 0
+      ? null
+      : Math.round(
+          (rated.reduce((sum, s) => sum + (s.attendanceRate ?? 0), 0) /
+            rated.length) *
+            10,
+        ) / 10;
+  const latest = sessions[0];
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Training attendance"
-        description="Create a check-in link, then review attendance gaps for each session."
+        description={
+          canCreate
+            ? "Create a check-in link, then open a session to see who attended and who is missing."
+            : "Training sessions and attendance across the agent network (read-only)."
+        }
         actions={
-          canManage ? (
+          canCreate ? (
             <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
               Create training link
             </Button>
@@ -168,55 +160,102 @@ export default function TrainingPage() {
         }
       />
 
-      {canManage && sessions.length > 0 ? (
+      {!loading && !error && sessions.length > 0 ? (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <KpiCard title="Sessions" value={sessions.length} />
+          <KpiCard
+            title="Average attendance"
+            value={averageRate != null ? `${averageRate}%` : "—"}
+            context={isTc ? "Your agents only" : "Across the network"}
+          />
+          <KpiCard
+            title="Latest session"
+            value={
+              latest?.attendanceRate != null ? `${latest.attendanceRate}%` : "—"
+            }
+            context={latest ? (latest.title ?? "Untitled") : undefined}
+          />
+        </div>
+      ) : null}
+
+      {loading ? (
+        <Skeleton className="h-48 w-full" />
+      ) : error ? (
+        <ErrorState
+          title="Could not load training sessions"
+          description={error}
+          onRetry={() => void load()}
+        />
+      ) : sessions.length === 0 ? (
+        <EmptyState
+          title="No training sessions yet"
+          description={
+            canCreate
+              ? "Create a training link and share it so agents can check in."
+              : "Sessions will appear here once they are created."
+          }
+        />
+      ) : (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Recent sessions</CardTitle>
+            <CardTitle className="text-base">Sessions</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="divide-y divide-border">
             {sessions.map((row) => (
               <div
                 key={row.id}
-                className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3 last:border-0 last:pb-0"
+                className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
               >
-                <button
-                  type="button"
-                  className="text-left"
-                  onClick={() => setSelectedSessionId(row.id)}
-                >
-                  <p
-                    className={`text-sm font-medium ${
-                      selectedSessionId === row.id ? "text-primary-700" : ""
-                    }`}
+                <div className="min-w-0">
+                  <Link
+                    href={`/training/${row.id}`}
+                    className="text-sm font-medium text-primary-700 hover:underline dark:text-primary-300"
                   >
-                    {row.title ?? "Untitled"} · {row.sessionDate}
-                  </p>
+                    {row.title ?? "Untitled"}
+                  </Link>
                   <p className="text-xs text-foreground-muted">
-                    {row.attendanceCount} checked in ·{" "}
-                    {row.attendanceOpen ? "Link open" : "Link closed"}
-                    {selectedSessionId === row.id ? " · viewing gaps" : ""}
+                    {row.sessionDate}
+                    {row.createdByName ? ` · by ${row.createdByName}` : ""}
                   </p>
-                </button>
-                {row.attendanceToken ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      void navigator.clipboard.writeText(
-                        attendanceUrl(row.attendanceToken!),
-                      );
-                      toast.success("Link copied");
-                    }}
-                  >
-                    Copy check-in link
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className="text-sm tabular-nums">
+                    {row.attendedAgents}/{row.expectedAgents} agents
+                    {row.attendanceRate != null ? (
+                      <span className="ml-1 text-foreground-muted">
+                        ({row.attendanceRate}%)
+                      </span>
+                    ) : null}
+                  </p>
+                  <StatusBadge
+                    label={row.attendanceOpen ? "Link open" : "Link closed"}
+                    tone={row.attendanceOpen ? "success" : "neutral"}
+                    showIcon={false}
+                  />
+                  {row.attendanceToken ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(
+                          trainingAttendanceUrl(row.attendanceToken!),
+                        );
+                        toast.success("Link copied");
+                      }}
+                    >
+                      Copy link
+                    </Button>
+                  ) : null}
+                  <Button asChild size="sm" variant="secondary">
+                    <Link href={`/training/${row.id}`}>Open</Link>
                   </Button>
-                ) : null}
+                </div>
               </div>
             ))}
           </CardContent>
         </Card>
-      ) : null}
+      )}
 
       {isAdmin ? (
         <Card>
@@ -226,87 +265,40 @@ export default function TrainingPage() {
           <CardContent>
             <form className="space-y-3" onSubmit={(e) => void onUpload(e)}>
               <div className="space-y-1.5">
-                <Label>Session title</Label>
-                <Input value={title} onChange={(e) => setTitle(e.target.value)} />
+                <Label htmlFor="upload-title">Session title</Label>
+                <Input
+                  id="upload-title"
+                  value={uploadTitle}
+                  onChange={(e) => setUploadTitle(e.target.value)}
+                />
               </div>
               <div className="space-y-1.5">
-                <Label>Session date</Label>
+                <Label htmlFor="upload-date">Session date</Label>
                 <Input
+                  id="upload-date"
                   type="date"
-                  value={sessionDate}
-                  onChange={(e) => setSessionDate(e.target.value)}
+                  value={uploadDate}
+                  onChange={(e) => setUploadDate(e.target.value)}
                   required
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>Emails (one per line)</Label>
+                <Label htmlFor="upload-emails">Emails (one per line)</Label>
                 <Textarea
+                  id="upload-emails"
                   rows={6}
                   value={emailsText}
                   onChange={(e) => setEmailsText(e.target.value)}
                   required
                 />
               </div>
-              <Button type="submit">Upload</Button>
+              <Button type="submit" disabled={uploading}>
+                {uploading ? "Uploading…" : "Upload"}
+              </Button>
             </form>
           </CardContent>
         </Card>
       ) : null}
-
-      <Card>
-        <CardHeader className="space-y-3">
-          <CardTitle className="text-base">Attendance gaps</CardTitle>
-          {sessions.length > 0 ? (
-            <div className="space-y-1.5">
-              <Label htmlFor="gaps-session">Session</Label>
-              <select
-                id="gaps-session"
-                className={selectClass}
-                value={selectedSessionId}
-                onChange={(e) => setSelectedSessionId(e.target.value)}
-              >
-                {sessions.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {(row.title ?? "Untitled") + " · " + row.sessionDate}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : null}
-          {gaps?.session ? (
-            <p className="text-xs text-foreground-muted">
-              Showing gaps for {gaps.session.title ?? "session"} (
-              {gaps.session.sessionDate})
-            </p>
-          ) : null}
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <p className="mb-2 text-xs font-semibold uppercase text-foreground-muted">
-              Attended ({gaps?.attended.length ?? 0})
-            </p>
-            <ul className="max-h-64 space-y-1 overflow-y-auto text-sm">
-              {(gaps?.attended ?? []).map((a) => (
-                <li key={a.id}>
-                  {a.name} · {a.code}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <p className="mb-2 text-xs font-semibold uppercase text-foreground-muted">
-              Missing ({gaps?.missing.length ?? 0})
-            </p>
-            <ul className="max-h-64 space-y-1 overflow-y-auto text-sm">
-              {(gaps?.missing ?? []).map((a) => (
-                <li key={a.id}>
-                  {a.name} · {a.code}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </CardContent>
-      </Card>
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent>
