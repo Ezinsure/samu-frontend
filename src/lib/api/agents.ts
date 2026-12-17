@@ -54,6 +54,13 @@ export interface AgentDetail {
   visits: Visit[];
   assignments: AgentAssignment[];
   tcName: string;
+  /** Linked SAMU login when the agent already has a portal account. */
+  portalAccount?: {
+    id: string;
+    email: string;
+    name: string;
+    status: string;
+  } | null;
 }
 
 export interface AgentInput {
@@ -272,6 +279,18 @@ export async function assignAgentTc(id: string, tcUserId: string) {
       `/agents/${encodeURIComponent(id)}/assign-tc`,
       { method: "POST", body: { tcUserId } },
     ),
+  );
+}
+
+/** Create an AGENT portal login for a certified network agent and email invite. */
+export function createAgentPortalAccount(id: string) {
+  return runMutation(() =>
+    apiRequest<{
+      user: { id: string; email: string; name: string };
+      invite: "none" | "sent" | "not_configured" | "failed";
+    }>(`/agents/${encodeURIComponent(id)}/portal-account`, {
+      method: "POST",
+    }),
   );
 }
 

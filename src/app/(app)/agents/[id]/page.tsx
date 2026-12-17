@@ -70,6 +70,7 @@ export default function AgentDetailPage() {
       canManage={canManageAgents(user)}
       viewer={user}
       onAgentUpdated={handleAgentUpdated}
+      onDetailRefresh={reload}
     />
   );
 }
