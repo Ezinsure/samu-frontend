@@ -293,6 +293,12 @@ const INSIGHTS: NavItem[] = [
 
 const ADMIN: NavItem[] = [
   {
+    title: "Evaluations",
+    href: "/irembo/evaluations",
+    icon: ClipboardList,
+    roles: ["ADMIN", "OPERATIONS_MANAGER"],
+  },
+  {
     title: "Broadcasts",
     href: "/broadcasts",
     icon: Megaphone,
