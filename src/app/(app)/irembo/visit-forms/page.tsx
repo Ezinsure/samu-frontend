@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { VisitFormEditorDialog } from "@/features/form-templates/visit-form-editor-dialog";
 import {
+  archiveFormTemplate,
   listFormTemplates,
   publishFormTemplate,
   type FormTemplate,
@@ -29,6 +30,7 @@ export default function IremboVisitFormsPage() {
   const [error, setError] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<FormTemplate | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -107,7 +109,9 @@ export default function IremboVisitFormsPage() {
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge
-                      label={row.status}
+                      label={
+                        row.status === "archived" ? "deactivated" : row.status
+                      }
                       tone={
                         row.status === "published"
                           ? "success"
@@ -131,9 +135,12 @@ export default function IremboVisitFormsPage() {
                       <Button
                         type="button"
                         size="sm"
+                        disabled={busyId === row.id}
                         onClick={() => {
                           void (async () => {
+                            setBusyId(row.id);
                             const result = await publishFormTemplate(row.id);
+                            setBusyId(null);
                             if (!result.ok) {
                               toast.error("Publish failed", {
                                 description: result.error,
@@ -145,7 +152,37 @@ export default function IremboVisitFormsPage() {
                           })();
                         }}
                       >
-                        Publish
+                        {busyId === row.id ? "Publishing…" : "Publish"}
+                      </Button>
+                    ) : null}
+                    {row.status !== "archived" ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={busyId === row.id}
+                        onClick={() => {
+                          const label =
+                            row.status === "published"
+                              ? "Deactivate this visit form? TCs will no longer use it for new visits until another form is published."
+                              : "Deactivate this draft visit form?";
+                          if (!window.confirm(label)) return;
+                          void (async () => {
+                            setBusyId(row.id);
+                            const result = await archiveFormTemplate(row.id);
+                            setBusyId(null);
+                            if (!result.ok) {
+                              toast.error("Could not deactivate form", {
+                                description: result.error,
+                              });
+                              return;
+                            }
+                            toast.success("Visit form deactivated");
+                            void load();
+                          })();
+                        }}
+                      >
+                        {busyId === row.id ? "Working…" : "Deactivate"}
                       </Button>
                     ) : null}
                   </div>
