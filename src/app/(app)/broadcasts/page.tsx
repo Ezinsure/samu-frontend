@@ -404,7 +404,12 @@ export default function BroadcastsPage() {
   }, [canManage, tab, loadHistory]);
 
   useEffect(() => {
-    if (!canManage) return;
+    if (!canManage || !meta) return;
+    const allowed = meta.audiencePresets.some((p) => p.key === preset);
+    if (!allowed) {
+      setAudience({ count: 0, sample: [] });
+      return;
+    }
     if (preset === "selected_users" && selectedUserIds.length === 0) {
       setAudience({ count: 0, sample: [] });
       return;
@@ -445,6 +450,7 @@ export default function BroadcastsPage() {
     };
   }, [
     canManage,
+    meta,
     periodPayload,
     audienceFilter,
     preset,
