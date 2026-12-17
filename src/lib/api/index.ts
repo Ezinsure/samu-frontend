@@ -23,6 +23,10 @@ export {
   getAgentFilterOptions,
   createAgent,
   updateAgent,
+  createAgentPortalAccount,
+  bulkCreateAgentPortalAccounts,
+  getAgentPerformance,
+  canViewAgentPerformance,
   canCreateAgents,
   canManageAgents,
   canExportAgents,
@@ -41,6 +45,9 @@ export type {
   AgentRow,
   AgentFilterOptions,
   AgentMutationResult,
+  AgentPerformance,
+  BulkPortalSummary,
+  BulkPortalResult,
 } from "@/lib/api/agents";
 
 export {

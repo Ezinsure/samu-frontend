@@ -86,6 +86,35 @@ export function createTrainingSession(input: {
   );
 }
 
+export type AttendanceStatus = "attended" | "missed" | "open" | "upcoming";
+
+export interface AttendanceHistoryItem {
+  sessionId: string;
+  title: string | null;
+  sessionDate: string;
+  status: AttendanceStatus;
+  checkedInAt?: string;
+  followUpNote?: string;
+}
+
+/** One agent's attendance: headline numbers plus every relevant session. */
+export interface AttendanceSummary {
+  summary: {
+    attended: number;
+    missed: number;
+    /** Sessions that count towards the rate (attended + missed). */
+    total: number;
+    /** 0-100, null until at least one session has closed. */
+    ratePercent: number | null;
+  };
+  sessions: AttendanceHistoryItem[];
+}
+
+/** The signed-in agent's own attendance (agent portal). */
+export function getMyAttendanceSummary(): Promise<AttendanceSummary> {
+  return apiRequest<AttendanceSummary>("/training/me/attendance-summary");
+}
+
 export function updateTrainingSession(
   id: string,
   input: { title?: string; sessionDate?: string },

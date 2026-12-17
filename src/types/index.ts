@@ -285,6 +285,8 @@ export interface Agent {
    */
   nidFullAvailable?: boolean;
   nidVerified: boolean;
+  /** Only sent to Admin/Ops: whether the agent already has a portal login. */
+  hasPortalAccount?: boolean;
   status: AgentStatus;
   networkRole?: "Agent candidate" | "Irembo agent";
   lifecycleLabel?: string;

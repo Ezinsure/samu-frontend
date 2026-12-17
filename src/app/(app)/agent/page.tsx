@@ -119,8 +119,11 @@ export default function AgentPortalPage() {
       </Card>
 
       <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Training history</CardTitle>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0">
+          <CardTitle className="text-base">Training attendance</CardTitle>
+          <Button asChild size="sm" variant="secondary">
+            <Link href="/agent/attendance">View all</Link>
+          </Button>
         </CardHeader>
         <CardContent>
           {loading ? (
@@ -132,7 +135,7 @@ export default function AgentPortalPage() {
             />
           ) : (
             <ul className="space-y-2 text-sm">
-              {rows.map((row) => (
+              {rows.slice(0, 5).map((row) => (
                 <li
                   key={row.id}
                   className="flex flex-wrap justify-between gap-2 border-b border-border pb-2 last:border-0"

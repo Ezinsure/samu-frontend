@@ -16,8 +16,10 @@ import {
   networkRoleLabel,
   networkRoleTone,
 } from "@/lib/network-labels";
+import { canViewAgentPerformance } from "@/lib/api/agents";
 import { AgentAssignmentsTab, AgentVisitsTab } from "./agent-history-tabs";
 import { AgentOverviewTab } from "./agent-overview-tab";
+import { AgentPerformancePanels } from "./agent-performance-tabs";
 import { AgentPipelineActions } from "./agent-pipeline-actions";
 import { AgentPortalAccountAction } from "./agent-portal-account-action";
 import { AgentServicesTab } from "./agent-services-tab";
@@ -40,6 +42,7 @@ export function AgentDetailView({
   const canCapture = canCaptureVisits(viewer);
   // Partners review visit content, never GPS evidence (mirrors the /visits pages).
   const isIrembo = viewer?.role === "IREMBO_PARTNER";
+  const showPerformance = canViewAgentPerformance(viewer);
 
   return (
     <div className="space-y-6">
@@ -102,6 +105,15 @@ export function AgentDetailView({
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="services">Services</TabsTrigger>
+          {showPerformance ? (
+            <TabsTrigger value="performance">Performance</TabsTrigger>
+          ) : null}
+          {showPerformance ? (
+            <TabsTrigger value="training">Training</TabsTrigger>
+          ) : null}
+          {showPerformance ? (
+            <TabsTrigger value="evaluations">Evaluations</TabsTrigger>
+          ) : null}
           <TabsTrigger value="visits">Visit history</TabsTrigger>
           <TabsTrigger value="assignments">Assignments</TabsTrigger>
         </TabsList>
@@ -112,6 +124,21 @@ export function AgentDetailView({
         <TabsContent value="services" className="grid gap-3 sm:grid-cols-2">
           <AgentServicesTab services={agent.services} />
         </TabsContent>
+        {showPerformance ? (
+          <TabsContent value="performance">
+            <AgentPerformancePanels agentId={agent.id} tab="performance" />
+          </TabsContent>
+        ) : null}
+        {showPerformance ? (
+          <TabsContent value="training">
+            <AgentPerformancePanels agentId={agent.id} tab="training" />
+          </TabsContent>
+        ) : null}
+        {showPerformance ? (
+          <TabsContent value="evaluations">
+            <AgentPerformancePanels agentId={agent.id} tab="evaluations" />
+          </TabsContent>
+        ) : null}
         <TabsContent value="visits">
           <AgentVisitsTab
             visits={detail.visits}
