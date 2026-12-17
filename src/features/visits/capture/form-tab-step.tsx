@@ -22,8 +22,9 @@ export function FormTabStep({ tab, answers, onChange }: FormTabStepProps) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-foreground-secondary">
-        Answer the questions for this visit tab. Required fields must be
-        completed before continuing.
+        Answer the questions for this visit tab. Required fields are marked{" "}
+        <span className="text-[var(--samu-danger)]">*</span>; others show
+        Optional. Required answers must be completed before continuing.
       </p>
       {sortedQuestions(tab).map((question) => (
         <QuestionField
@@ -51,7 +52,12 @@ function QuestionField({
   if (question.type === "yes_no") {
     const current = value === true || value === false ? value : undefined;
     return (
-      <FormField label={question.label} htmlFor={id} required={question.required}>
+      <FormField
+        label={question.label}
+        htmlFor={id}
+        required={question.required}
+        showOptional={!question.required}
+      >
         <div className="flex gap-2">
           {([true, false] as const).map((opt) => (
             <label
@@ -74,7 +80,12 @@ function QuestionField({
 
   if (question.type === "long_text") {
     return (
-      <FormField label={question.label} htmlFor={id} required={question.required}>
+      <FormField
+        label={question.label}
+        htmlFor={id}
+        required={question.required}
+        showOptional={!question.required}
+      >
         <Textarea
           id={id}
           value={typeof value === "string" ? value : ""}
@@ -91,7 +102,12 @@ function QuestionField({
   ) {
     const options = question.options ?? [];
     return (
-      <FormField label={question.label} htmlFor={id} required={question.required}>
+      <FormField
+        label={question.label}
+        htmlFor={id}
+        required={question.required}
+        showOptional={!question.required}
+      >
         <div className="space-y-2">
           {options.map((option) => (
             <label
@@ -117,7 +133,12 @@ function QuestionField({
     const selected = Array.isArray(value) ? value : [];
     const options = question.options ?? [];
     return (
-      <FormField label={question.label} htmlFor={id} required={question.required}>
+      <FormField
+        label={question.label}
+        htmlFor={id}
+        required={question.required}
+        showOptional={!question.required}
+      >
         <div className="space-y-2">
           {options.map((option) => {
             const checked = selected.includes(option);
@@ -148,7 +169,12 @@ function QuestionField({
 
   // short_text default
   return (
-    <FormField label={question.label} htmlFor={id} required={question.required}>
+    <FormField
+      label={question.label}
+      htmlFor={id}
+      required={question.required}
+      showOptional={!question.required}
+    >
       <Input
         id={id}
         value={typeof value === "string" ? value : ""}
