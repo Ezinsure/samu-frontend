@@ -26,20 +26,24 @@ export default function IremboEvaluationsPage() {
     user?.role === "OPERATIONS_MANAGER";
 
   const [rows, setRows] = useState<EvaluationCampaign[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [overview, setOverview] = useState<EvaluationOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const pageSize = 20;
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const [list, ov] = await Promise.all([
-        listEvaluations(),
+        listEvaluations({ page, pageSize }),
         getEvaluationOverview(),
       ]);
-      setRows(list);
+      setRows(list.data);
+      setTotal(list.total);
       setOverview(ov);
     } catch (err) {
       setError(
@@ -48,7 +52,7 @@ export default function IremboEvaluationsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page]);
 
   useEffect(() => {
     if (canManage) void load();
@@ -141,6 +145,33 @@ export default function IremboEvaluationsPage() {
               ) : null}
             </Card>
           ))}
+          {total > pageSize ? (
+            <div className="flex items-center justify-between gap-3 pt-2">
+              <p className="text-xs text-foreground-muted">
+                Page {page} of {Math.ceil(total / pageSize)} · {total} total
+              </p>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  Previous
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={page * pageSize >= total}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          ) : null}
         </div>
       )}
 

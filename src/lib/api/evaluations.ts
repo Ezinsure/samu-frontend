@@ -1,6 +1,8 @@
 import { API_BASE_URL, apiRequest } from "@/lib/http/client";
+import { apiRequestList } from "@/lib/http/list";
 import { runMutation, type MutationResult } from "@/lib/http/mutation";
 import type { FormTab } from "@/lib/api/form-templates";
+import type { Paginated } from "@/types";
 
 export type EvaluationStatus = "draft" | "open" | "closed";
 
@@ -89,6 +91,12 @@ export interface EvaluationResults {
     freeText: Record<string, unknown>;
     answers: Record<string, unknown>;
   }>;
+  meta: {
+    page: number;
+    pageSize: number;
+    total: number;
+    totalPages: number;
+  };
 }
 
 export function getEvaluationOverview(): Promise<EvaluationOverview> {
@@ -97,8 +105,10 @@ export function getEvaluationOverview(): Promise<EvaluationOverview> {
 
 export function listEvaluations(query?: {
   status?: EvaluationStatus;
-}): Promise<EvaluationCampaign[]> {
-  return apiRequest<EvaluationCampaign[]>("/evaluations", { query });
+  page?: number;
+  pageSize?: number;
+}): Promise<Paginated<EvaluationCampaign>> {
+  return apiRequestList<EvaluationCampaign>("/evaluations", { query });
 }
 
 export function getEvaluation(id: string): Promise<EvaluationCampaign> {
@@ -107,9 +117,13 @@ export function getEvaluation(id: string): Promise<EvaluationCampaign> {
   );
 }
 
-export function getEvaluationResults(id: string): Promise<EvaluationResults> {
+export function getEvaluationResults(
+  id: string,
+  query?: { page?: number; pageSize?: number },
+): Promise<EvaluationResults> {
   return apiRequest<EvaluationResults>(
     `/evaluations/${encodeURIComponent(id)}/results`,
+    { query },
   );
 }
 

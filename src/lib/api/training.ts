@@ -1,5 +1,7 @@
 import { API_BASE_URL, apiRequest } from "@/lib/http/client";
+import { apiRequestList } from "@/lib/http/list";
 import { runMutation, type MutationResult } from "@/lib/http/mutation";
+import type { Paginated } from "@/types";
 
 export interface TrainingSession {
   id: string;
@@ -64,8 +66,13 @@ export function trainingAttendanceUrl(token: string): string {
   return `${window.location.origin}${path}`;
 }
 
-export function listTrainingSessions(): Promise<TrainingSessionSummary[]> {
-  return apiRequest<TrainingSessionSummary[]>("/training/sessions");
+export function listTrainingSessions(query?: {
+  page?: number;
+  pageSize?: number;
+}): Promise<Paginated<TrainingSessionSummary>> {
+  return apiRequestList<TrainingSessionSummary>("/training/sessions", {
+    query,
+  });
 }
 
 export function getTrainingSession(id: string): Promise<TrainingSessionDetail> {

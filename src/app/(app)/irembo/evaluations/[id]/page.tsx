@@ -36,6 +36,8 @@ export default function IremboEvaluationDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [page, setPage] = useState(1);
+  const pageSize = 50;
   const router = useRouter();
 
   const load = useCallback(async () => {
@@ -43,14 +45,14 @@ export default function IremboEvaluationDetailPage() {
     setLoading(true);
     setError(null);
     try {
-      setData(await getEvaluationResults(id));
+      setData(await getEvaluationResults(id, { page, pageSize }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load results");
       setData(null);
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, page]);
 
   useEffect(() => {
     if (canManage) void load();
@@ -204,8 +206,8 @@ export default function IremboEvaluationDetailPage() {
               showIcon={false}
             />
             <span className="text-foreground-muted">
-              {data.participants.length} participant
-              {data.participants.length === 1 ? "" : "s"}
+              {data.meta.total} participant
+              {data.meta.total === 1 ? "" : "s"}
               {campaign.averagePercent != null
                 ? ` · avg ${campaign.averagePercent}%`
                 : ""}
@@ -259,7 +261,7 @@ export default function IremboEvaluationDetailPage() {
                         ? ` · ${q.points} pt${q.points === 1 ? "" : "s"}`
                         : " · not graded"}
                       {q.correctRate != null
-                        ? ` · ${q.correctRate}% correct (${q.correctCount}/${data.participants.length})`
+                        ? ` · ${q.correctRate}% correct (${q.correctCount}/${data.meta.total})`
                         : ""}
                     </p>
                     {q.type === "yes_no" && q.correctOption ? (
@@ -296,62 +298,94 @@ export default function IremboEvaluationDetailPage() {
               <CardTitle className="text-base">Participants</CardTitle>
             </CardHeader>
             <CardContent>
-              {data.participants.length === 0 ? (
+              {data.meta.total === 0 ? (
                 <p className="text-sm text-foreground-secondary">
                   No submissions yet.
                 </p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[640px] text-left text-sm">
-                    <thead>
-                      <tr className="border-b border-border text-foreground-muted">
-                        <th className="py-2 pr-3 font-medium">Agent</th>
-                        <th className="py-2 pr-3 font-medium">Score</th>
-                        <th className="py-2 pr-3 font-medium">%</th>
-                        <th className="py-2 pr-3 font-medium">Submitted</th>
-                        <th className="py-2 font-medium">Free text</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.participants.map((p) => (
-                        <tr
-                          key={p.id}
-                          className="border-b border-border last:border-0"
-                        >
-                          <td className="py-2 pr-3">
-                            <div className="font-medium">{p.agentName}</div>
-                            <div className="text-xs text-foreground-muted">
-                              {p.agentCode ? `${p.agentCode} · ` : ""}
-                              {p.email}
-                            </div>
-                          </td>
-                          <td className="py-2 pr-3 tabular-nums">
-                            {p.scoreCorrect}/{p.scoreTotal}
-                          </td>
-                          <td className="py-2 pr-3 tabular-nums">
-                            {p.percent}%
-                          </td>
-                          <td className="py-2 pr-3 text-foreground-muted">
-                            {new Date(p.submittedAt).toLocaleString()}
-                          </td>
-                          <td className="py-2 text-foreground-secondary">
-                            {Object.keys(p.freeText).length === 0
-                              ? "—"
-                              : Object.entries(p.freeText).map(([qid, val]) => (
-                                  <div key={qid} className="mb-1">
-                                    <span className="text-xs text-foreground-muted">
-                                      {data.questions.find((q) => q.id === qid)
-                                        ?.label ?? qid}
-                                      :{" "}
-                                    </span>
-                                    {String(val)}
-                                  </div>
-                                ))}
-                          </td>
+                <div className="space-y-3">
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[640px] text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-border text-foreground-muted">
+                          <th className="py-2 pr-3 font-medium">Agent</th>
+                          <th className="py-2 pr-3 font-medium">Score</th>
+                          <th className="py-2 pr-3 font-medium">%</th>
+                          <th className="py-2 pr-3 font-medium">Submitted</th>
+                          <th className="py-2 font-medium">Free text</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {data.participants.map((p) => (
+                          <tr
+                            key={p.id}
+                            className="border-b border-border last:border-0"
+                          >
+                            <td className="py-2 pr-3">
+                              <div className="font-medium">{p.agentName}</div>
+                              <div className="text-xs text-foreground-muted">
+                                {p.agentCode ? `${p.agentCode} · ` : ""}
+                                {p.email}
+                              </div>
+                            </td>
+                            <td className="py-2 pr-3 tabular-nums">
+                              {p.scoreCorrect}/{p.scoreTotal}
+                            </td>
+                            <td className="py-2 pr-3 tabular-nums">
+                              {p.percent}%
+                            </td>
+                            <td className="py-2 pr-3 text-foreground-muted">
+                              {new Date(p.submittedAt).toLocaleString()}
+                            </td>
+                            <td className="py-2 text-foreground-secondary">
+                              {Object.keys(p.freeText).length === 0
+                                ? "—"
+                                : Object.entries(p.freeText).map(
+                                    ([qid, val]) => (
+                                      <div key={qid} className="mb-1">
+                                        <span className="text-xs text-foreground-muted">
+                                          {data.questions.find(
+                                            (q) => q.id === qid,
+                                          )?.label ?? qid}
+                                          :{" "}
+                                        </span>
+                                        {String(val)}
+                                      </div>
+                                    ),
+                                  )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {data.meta.totalPages > 1 ? (
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-xs text-foreground-muted">
+                        Page {data.meta.page} of {data.meta.totalPages}
+                      </p>
+                      <div className="flex gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          disabled={page <= 1}
+                          onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        >
+                          Previous
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          disabled={page >= data.meta.totalPages}
+                          onClick={() => setPage((p) => p + 1)}
+                        >
+                          Next
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               )}
             </CardContent>
