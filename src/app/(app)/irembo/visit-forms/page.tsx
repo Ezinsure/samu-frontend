@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { ConfirmActionDialog } from "@/components/shared/confirm-action-dialog";
 import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { PermissionDenied } from "@/components/shared/permission-denied";
@@ -31,6 +32,8 @@ export default function IremboVisitFormsPage() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<FormTemplate | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [deactivateTarget, setDeactivateTarget] =
+    useState<FormTemplate | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -161,28 +164,9 @@ export default function IremboVisitFormsPage() {
                         size="sm"
                         variant="secondary"
                         disabled={busyId === row.id}
-                        onClick={() => {
-                          const label =
-                            row.status === "published"
-                              ? "Deactivate this visit form? TCs will no longer use it for new visits until another form is published."
-                              : "Deactivate this draft visit form?";
-                          if (!window.confirm(label)) return;
-                          void (async () => {
-                            setBusyId(row.id);
-                            const result = await archiveFormTemplate(row.id);
-                            setBusyId(null);
-                            if (!result.ok) {
-                              toast.error("Could not deactivate form", {
-                                description: result.error,
-                              });
-                              return;
-                            }
-                            toast.success("Visit form deactivated");
-                            void load();
-                          })();
-                        }}
+                        onClick={() => setDeactivateTarget(row)}
                       >
-                        {busyId === row.id ? "Working…" : "Deactivate"}
+                        Deactivate
                       </Button>
                     ) : null}
                   </div>
@@ -203,6 +187,37 @@ export default function IremboVisitFormsPage() {
         onOpenChange={setEditorOpen}
         template={editing}
         onSaved={() => void load()}
+      />
+
+      <ConfirmActionDialog
+        open={Boolean(deactivateTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeactivateTarget(null);
+        }}
+        title="Deactivate visit form?"
+        description={
+          deactivateTarget?.status === "published"
+            ? `“${deactivateTarget.title}” will stop being used for new visits until another form is published.`
+            : `Deactivate the draft “${deactivateTarget?.title ?? "form"}”? It can no longer be edited or published.`
+        }
+        confirmLabel="Deactivate"
+        destructive
+        busy={Boolean(deactivateTarget && busyId === deactivateTarget.id)}
+        onConfirm={async () => {
+          if (!deactivateTarget) return;
+          setBusyId(deactivateTarget.id);
+          const result = await archiveFormTemplate(deactivateTarget.id);
+          setBusyId(null);
+          if (!result.ok) {
+            toast.error("Could not deactivate form", {
+              description: result.error,
+            });
+            return;
+          }
+          toast.success("Visit form deactivated");
+          setDeactivateTarget(null);
+          void load();
+        }}
       />
     </div>
   );
