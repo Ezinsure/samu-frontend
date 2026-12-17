@@ -19,6 +19,8 @@ export type AudiencePresetKey =
   | "coa_below_percent"
   | "coa_above_percent"
   | "active_tcs"
+  | "active_admins"
+  | "certified_agents"
   | "all_active_users"
   | "selected_users";
 
