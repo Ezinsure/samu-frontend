@@ -12,31 +12,37 @@ interface EvidenceStepProps {
 export function EvidenceStep({ draft, onChange }: EvidenceStepProps) {
   return (
     <>
-      <FormField label="Activities performed" htmlFor="activities">
+      <p className="text-sm text-foreground-secondary">
+        Fields marked with <span className="text-[var(--samu-danger)]">*</span>{" "}
+        are required. Others are optional.
+      </p>
+      <FormField label="Activities performed" htmlFor="activities" required>
         <Textarea
           id="activities"
           value={draft.activities}
           onChange={(event) => onChange({ activities: event.target.value })}
           placeholder="What did you do during the visit?"
+          required
         />
       </FormField>
-      <FormField label="Outcome" htmlFor="outcome">
+      <FormField label="Outcome" htmlFor="outcome" required>
         <Textarea
           id="outcome"
           value={draft.outcome}
           onChange={(event) => onChange({ outcome: event.target.value })}
           placeholder="What changed or was agreed?"
+          required
         />
       </FormField>
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormField label="Challenges" htmlFor="challenges">
+        <FormField label="Challenges" htmlFor="challenges" showOptional>
           <Textarea
             id="challenges"
             value={draft.challenges}
             onChange={(event) => onChange({ challenges: event.target.value })}
           />
         </FormField>
-        <FormField label="Support needed" htmlFor="support">
+        <FormField label="Support needed" htmlFor="support" showOptional>
           <Textarea
             id="support"
             value={draft.supportNeeded}
