@@ -16,6 +16,8 @@ export type AudiencePresetKey =
   | "coa_zero_performance"
   | "coa_positive_performance"
   | "coa_at_risk"
+  | "coa_below_percent"
+  | "coa_above_percent"
   | "active_tcs"
   | "all_active_users"
   | "selected_users";
@@ -25,6 +27,10 @@ export type AudiencePresetGroup = "performance" | "roles" | "directory";
 export interface AudienceFilter {
   preset: AudiencePresetKey;
   userIds?: string[];
+  /** Overall COA % strictly below this (coa_below_percent). */
+  maxPercent?: number;
+  /** Overall COA % strictly above this (coa_above_percent). */
+  minPercent?: number;
 }
 
 export interface BroadcastPlaceholder {
@@ -39,6 +45,7 @@ export interface AudiencePresetMeta {
   description: string;
   needsMonth: boolean;
   allowsUserPick: boolean;
+  needsPercentThreshold?: boolean;
   group?: AudiencePresetGroup;
 }
 
@@ -253,9 +260,16 @@ export function audienceFilterLabel(
   const preset = (filter as AudienceFilter).preset;
   const meta = presets.find((p) => p.key === preset);
   if (meta) {
+    const f = filter as AudienceFilter;
     if (preset === "selected_users") {
-      const count = (filter as AudienceFilter).userIds?.length ?? 0;
+      const count = f.userIds?.length ?? 0;
       return `${meta.label} (${count})`;
+    }
+    if (preset === "coa_below_percent" && f.maxPercent != null) {
+      return `${meta.label} (< ${f.maxPercent}%)`;
+    }
+    if (preset === "coa_above_percent" && f.minPercent != null) {
+      return `${meta.label} (> ${f.minPercent}%)`;
     }
     return meta.label;
   }

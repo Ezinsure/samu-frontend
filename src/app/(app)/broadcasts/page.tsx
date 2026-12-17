@@ -171,6 +171,8 @@ export default function BroadcastsPage() {
   const [preset, setPreset] = useState<AudiencePresetKey>("active_coas");
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [userSearch, setUserSearch] = useState("");
+  const [maxPercent, setMaxPercent] = useState(50);
+  const [minPercent, setMinPercent] = useState(80);
 
   const [audience, setAudience] = useState<AudienceResolveResult | null>(null);
   const [audienceLoading, setAudienceLoading] = useState(false);
@@ -293,8 +295,10 @@ export default function BroadcastsPage() {
       ...(preset === "selected_users"
         ? { userIds: selectedUserIds }
         : {}),
+      ...(preset === "coa_below_percent" ? { maxPercent } : {}),
+      ...(preset === "coa_above_percent" ? { minPercent } : {}),
     }),
-    [preset, selectedUserIds],
+    [preset, selectedUserIds, maxPercent, minPercent],
   );
 
   const filteredDirectory = useMemo(() => {
@@ -387,6 +391,15 @@ export default function BroadcastsPage() {
       setAudience({ count: 0, sample: [] });
       return;
     }
+    if (
+      (preset === "coa_below_percent" &&
+        (maxPercent < 0 || maxPercent > 100 || Number.isNaN(maxPercent))) ||
+      (preset === "coa_above_percent" &&
+        (minPercent < 0 || minPercent > 100 || Number.isNaN(minPercent)))
+    ) {
+      setAudience({ count: 0, sample: [] });
+      return;
+    }
 
     let cancelled = false;
     const timer = window.setTimeout(() => {
@@ -418,6 +431,8 @@ export default function BroadcastsPage() {
     audienceFilter,
     preset,
     selectedUserIds.length,
+    maxPercent,
+    minPercent,
   ]);
 
   if (user && !canManage) return <PermissionDenied />;
@@ -891,6 +906,54 @@ export default function BroadcastsPage() {
                         : ""}
                     </p>
                   </div>
+
+                  {preset === "coa_below_percent" ? (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="broadcast-max-percent">
+                        Overall performance below (%)
+                      </Label>
+                      <Input
+                        id="broadcast-max-percent"
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={maxPercent}
+                        onChange={(e) => {
+                          setMaxPercent(Number(e.target.value));
+                          setPreview(null);
+                        }}
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        Includes COAs whose overall % for the selected period is
+                        strictly less than this value.
+                      </p>
+                    </div>
+                  ) : null}
+
+                  {preset === "coa_above_percent" ? (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="broadcast-min-percent">
+                        Overall performance above (%)
+                      </Label>
+                      <Input
+                        id="broadcast-min-percent"
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={minPercent}
+                        onChange={(e) => {
+                          setMinPercent(Number(e.target.value));
+                          setPreview(null);
+                        }}
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        Includes COAs whose overall % for the selected period is
+                        strictly greater than this value.
+                      </p>
+                    </div>
+                  ) : null}
 
                   {preset === "selected_users" ? (
                     <div className="space-y-3 rounded-md border border-border bg-muted/20 p-3">
