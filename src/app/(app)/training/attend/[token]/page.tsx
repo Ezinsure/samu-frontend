@@ -8,6 +8,14 @@ import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/lib/auth/auth-context";
 import { apiRequest } from "@/lib/http/client";
@@ -19,6 +27,9 @@ interface SessionPayload {
   attendanceOpen: boolean;
   alreadyCheckedIn: boolean;
   attendanceCount: number;
+  monthlyAttendanceCount?: number;
+  monthlyCap?: number;
+  monthlyCapReached?: boolean;
 }
 
 export default function TrainingAttendPage() {
@@ -30,6 +41,7 @@ export default function TrainingAttendPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -40,6 +52,13 @@ export default function TrainingAttendPage() {
       );
       setSession(data);
       setDone(data.alreadyCheckedIn);
+      if (
+        data.attendanceOpen &&
+        !data.alreadyCheckedIn &&
+        !data.monthlyCapReached
+      ) {
+        setConfirmOpen(true);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Link not found");
     } finally {
@@ -60,6 +79,7 @@ export default function TrainingAttendPage() {
       });
       toast.success("Attendance recorded");
       setDone(true);
+      setConfirmOpen(false);
       void load();
     } catch (err) {
       toast.error("Could not check in", {
@@ -86,6 +106,11 @@ export default function TrainingAttendPage() {
       </div>
     );
   }
+
+  const canCheckIn =
+    Boolean(session?.attendanceOpen) &&
+    !done &&
+    !session?.monthlyCapReached;
 
   return (
     <div className="mx-auto max-w-lg space-y-6">
@@ -121,13 +146,23 @@ export default function TrainingAttendPage() {
               <p className="text-sm text-success">
                 You are checked in for this session.
               </p>
+            ) : session.monthlyCapReached ? (
+              <p className="text-sm text-danger">
+                You already attended {session.monthlyCap ?? 4} sessions from
+                this trainer this month
+                {session.monthlyAttendanceCount != null
+                  ? ` (${session.monthlyAttendanceCount}/${session.monthlyCap ?? 4})`
+                  : ""}
+                . Ask your TC or Admin if you need another exception.
+              </p>
             ) : (
               <Button
                 type="button"
                 disabled={submitting}
-                onClick={() => void checkIn()}
+                autoFocus
+                onClick={() => setConfirmOpen(true)}
               >
-                {submitting ? "Checking in…" : "I attended — check in"}
+                I attended — check in
               </Button>
             )}
             <Button asChild variant="secondary" size="sm">
@@ -136,6 +171,47 @@ export default function TrainingAttendPage() {
           </CardContent>
         </Card>
       ) : null}
+
+      <Dialog open={confirmOpen && canCheckIn} onOpenChange={setConfirmOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Confirm attendance?</DialogTitle>
+            <DialogDescription>
+              Mark yourself present for{" "}
+              <span className="font-medium text-foreground">
+                {session?.title ?? "this training session"}
+              </span>{" "}
+              on {session?.sessionDate}.
+              {session?.monthlyAttendanceCount != null &&
+              session.monthlyCap != null ? (
+                <>
+                  {" "}
+                  You have attended {session.monthlyAttendanceCount} of{" "}
+                  {session.monthlyCap} sessions from this trainer this month.
+                </>
+              ) : null}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={submitting}
+              onClick={() => setConfirmOpen(false)}
+            >
+              Not now
+            </Button>
+            <Button
+              type="button"
+              disabled={submitting}
+              autoFocus
+              onClick={() => void checkIn()}
+            >
+              {submitting ? "Checking in…" : "Confirm check-in"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
