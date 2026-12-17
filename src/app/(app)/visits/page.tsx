@@ -42,6 +42,7 @@ export default function VisitsPage() {
   const { user } = useAuth();
   const canCapture = canCaptureVisits(user);
   const isTc = user?.role === "TERRITORY_COORDINATOR";
+  const isIrembo = user?.role === "IREMBO_PARTNER";
 
   const { filters, applied, key, setFilters, setPage } = useListFilters({
     search: "",
@@ -71,9 +72,11 @@ export default function VisitsPage() {
       <PageHeader
         title="Field visits"
         description={
-          isTc
-            ? "Capture and review visits for agents in your territory."
-            : "Verified field visit history with GPS validation and SMS confirmation."
+          isIrembo
+            ? "Field visit reports for partner review."
+            : isTc
+              ? "Capture and review visits for agents in your territory."
+              : "Verified field visit history with GPS validation and agent confirmation."
         }
         actions={
           canCapture ? (
@@ -93,19 +96,21 @@ export default function VisitsPage() {
         onSearchChange={(search) => setFilters({ search })}
         filters={
           <>
-            <FilterSelect
-              value={filters.validation}
-              onChange={(validation) => setFilters({ validation })}
-              placeholder="Validation"
-              allLabel="All validation"
-              options={VALIDATION_OPTIONS}
-              widthClass="w-[150px]"
-            />
+            {!isIrembo ? (
+              <FilterSelect
+                value={filters.validation}
+                onChange={(validation) => setFilters({ validation })}
+                placeholder="Validation"
+                allLabel="All validation"
+                options={VALIDATION_OPTIONS}
+                widthClass="w-[150px]"
+              />
+            ) : null}
             <FilterSelect
               value={filters.confirmation}
               onChange={(confirmation) => setFilters({ confirmation })}
-              placeholder="SMS"
-              allLabel="All SMS status"
+              placeholder={isIrembo ? "Confirmation" : "SMS"}
+              allLabel={isIrembo ? "All confirmation" : "All SMS status"}
               options={CONFIRMATION_OPTIONS}
             />
             <FilterSelect
@@ -135,7 +140,10 @@ export default function VisitsPage() {
 
       <CoapListTable
         state={state}
-        columns={buildVisitColumns(!isTc)}
+        columns={buildVisitColumns({
+          showCoordinator: !isTc,
+          hideInternalSignals: isIrembo,
+        })}
         page={filters.page}
         pageSize={PAGE_SIZE}
         onPageChange={setPage}

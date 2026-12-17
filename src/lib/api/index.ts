@@ -352,10 +352,11 @@ export function canAccessPath(role: AppRole, pathname: string): boolean {
       "/irembo",
       "/agents",
       "/visits",
+      "/broadcasts",
       "/profile",
       "/app-feedback",
     ];
-    // /irembo/* already covered by the /irembo prefix above.
+    // /irembo/* (evaluations, visit-forms, movements, …) covered by /irembo prefix.
     return allowed.some(
       (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
     );
@@ -376,7 +377,7 @@ export function canAccessPath(role: AppRole, pathname: string): boolean {
     "/territories": ["ADMIN"],
     "/analytics": ["ADMIN"],
     "/messaging": ["ADMIN"],
-    "/broadcasts": ["ADMIN"],
+    "/broadcasts": ["ADMIN", "IREMBO_PARTNER"],
     "/reports": ["ADMIN"],
     "/users": ["ADMIN"],
     "/fraud": ["ADMIN"],

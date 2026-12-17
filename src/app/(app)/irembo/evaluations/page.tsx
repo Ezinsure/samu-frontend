@@ -391,11 +391,13 @@ export default function IremboEvaluationsPage() {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <Card>
-      <CardContent className="py-4">
-        <p className="text-xs uppercase tracking-wide text-foreground-muted">
+      <CardContent className="flex min-h-[104px] flex-col justify-between gap-3 px-5 py-5">
+        <p className="text-xs font-medium uppercase tracking-wide text-foreground-muted">
           {label}
         </p>
-        <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
+        <p className="text-3xl font-semibold tabular-nums tracking-tight">
+          {value}
+        </p>
       </CardContent>
     </Card>
   );
