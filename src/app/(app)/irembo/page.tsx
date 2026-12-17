@@ -5,112 +5,88 @@ import { PageHeader } from "@/components/shared/page-header";
 import { PermissionDenied } from "@/components/shared/permission-denied";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { IremboPerformanceReport } from "@/features/irembo/performance-report";
 import { useAuth } from "@/lib/auth/auth-context";
+
+const SHORTCUTS = [
+  {
+    title: "Agents",
+    description: "Directory, NID where authorised, and portal account status.",
+    href: "/agents",
+  },
+  {
+    title: "Field visits",
+    description: "TC visit reports without GPS or validation evidence.",
+    href: "/visits",
+  },
+  {
+    title: "Evaluations",
+    description: "Campaigns, scores, free-text answers, and broadcasts.",
+    href: "/irembo/evaluations",
+  },
+  {
+    title: "Training",
+    description: "Session attendance rates and missing-agent lists.",
+    href: "/training",
+  },
+  {
+    title: "Visit forms",
+    description: "Versioned tabs TCs use when capturing a visit.",
+    href: "/irembo/visit-forms",
+  },
+  {
+    title: "Movements",
+    description: "Approved district and cell moves with CSV export.",
+    href: "/irembo/movements",
+  },
+] as const;
 
 export default function IremboPortalPage() {
   const { user } = useAuth();
-  if (user && user.role !== "IREMBO_PARTNER" && user.role !== "ADMIN") {
+  const canView =
+    user?.role === "IREMBO_PARTNER" ||
+    user?.role === "ADMIN" ||
+    user?.role === "OPERATIONS_MANAGER" ||
+    user?.role === "MD_VIEWER";
+
+  if (user && !canView) {
     return <PermissionDenied />;
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <PageHeader
         title="Irembo portal"
-        description="Partner overview for agent performance, visits, evaluations, and form templates."
+        description="Agent performance across visits, training attendance, and evaluations — plus shortcuts to partner tools."
       />
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Network</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm text-foreground-secondary">
-            <p>
-              Review certified and candidate agents, including registration
-              details and NID where authorised.
-            </p>
-            <Button asChild size="sm" variant="secondary">
-              <Link href="/agents">Open agents</Link>
-            </Button>
-          </CardContent>
-        </Card>
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold tracking-wide text-foreground-secondary uppercase">
+          Performance report
+        </h2>
+        <IremboPerformanceReport viewer={user} />
+      </section>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Field visits</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm text-foreground-secondary">
-            <p>
-              Browse TC visit reports and the published visit question tabs used
-              during capture.
-            </p>
-            <Button asChild size="sm" variant="secondary">
-              <Link href="/visits">Open visits</Link>
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Evaluations</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm text-foreground-secondary">
-            <p>
-              Build native evaluation campaigns, publish for agents, review
-              scores and free-text answers, and broadcast optional Google links.
-            </p>
-            <Button asChild size="sm" variant="secondary">
-              <Link href="/irembo/evaluations">Open evaluations</Link>
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Visit form builder</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm text-foreground-secondary">
-            <p>
-              Publish versioned tabs and question widgets that TCs see when
-              capturing a visit.
-            </p>
-            <Button asChild size="sm" variant="secondary">
-              <Link href="/irembo/visit-forms">Open visit forms</Link>
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Broadcasts</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm text-foreground-secondary">
-            <p>
-              Email agents about a new evaluation (include the SAMU link or an
-              external Google Form URL from the campaign).
-            </p>
-            <Button asChild size="sm" variant="secondary">
-              <Link href="/broadcasts">Open broadcasts</Link>
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Agent movements</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm text-foreground-secondary">
-            <p>
-              Review approved district and cell moves, filter by period, and
-              export CSV for partner reporting.
-            </p>
-            <Button asChild size="sm" variant="secondary">
-              <Link href="/irembo/movements">Open movements</Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold tracking-wide text-foreground-secondary uppercase">
+          Shortcuts
+        </h2>
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {SHORTCUTS.map((item) => (
+            <Card key={item.href}>
+              <CardHeader>
+                <CardTitle className="text-base">{item.title}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm text-foreground-secondary">
+                <p>{item.description}</p>
+                <Button asChild size="sm" variant="secondary">
+                  <Link href={item.href}>Open</Link>
+                </Button>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

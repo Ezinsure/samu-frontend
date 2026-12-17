@@ -377,6 +377,103 @@ export function canViewAgentPerformance(viewer?: SessionUser | null) {
   );
 }
 
+export type PerformanceReportSortBy =
+  | "name"
+  | "visits"
+  | "confirmationRate"
+  | "attendanceRate"
+  | "evalAverage"
+  | "clients";
+
+export interface PerformanceReportQuery {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  province?: string;
+  district?: string;
+  status?: string;
+  tcUserId?: string;
+  visitFrom?: string;
+  visitTo?: string;
+  sortBy?: PerformanceReportSortBy;
+  sortDir?: "asc" | "desc";
+}
+
+export interface AgentPerformanceRow {
+  agentId: string;
+  code: string;
+  name: string;
+  status: string;
+  province: string;
+  district: string;
+  tcName: string;
+  clientsRegistered: number;
+  examScore: number | null;
+  visits: {
+    total: number;
+    confirmed: number;
+    disputed: number;
+    pending: number;
+    confirmationRatePercent: number | null;
+  };
+  attendanceRatePercent: number | null;
+  attendanceAttended: number;
+  attendanceMissed: number;
+  evaluationAveragePercent: number | null;
+  evaluationCount: number;
+}
+
+export interface PerformanceReport {
+  summary: {
+    agentCount: number;
+    certifiedCount: number;
+    totalVisits: number;
+    totalClients: number;
+    averageConfirmationRatePercent: number | null;
+    averageAttendanceRatePercent: number | null;
+    averageEvaluationPercent: number | null;
+    truncated: boolean;
+  };
+  data: AgentPerformanceRow[];
+  meta: {
+    page: number;
+    pageSize: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
+/** Network-wide agent performance for Irembo / HO (TCs see their agents only). */
+export function getPerformanceReport(
+  query: PerformanceReportQuery = {},
+): Promise<PerformanceReport> {
+  return apiRequest<PerformanceReport>("/agents/performance-report", {
+    query: { ...query },
+  });
+}
+
+export async function downloadPerformanceReportCsv(
+  query: PerformanceReportQuery = {},
+): Promise<void> {
+  const url = new URL(`${API_BASE_URL}/api/v1/agents/performance-report.csv`);
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== "") {
+      url.searchParams.set(key, String(value));
+    }
+  }
+  const res = await fetch(url.toString(), { credentials: "include" });
+  if (!res.ok) throw new Error(`Export failed (${res.status})`);
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = objectUrl;
+  const from = query.visitFrom ?? "all";
+  const to = query.visitTo ?? "all";
+  a.download = `agent-performance-${from}_to_${to}.csv`;
+  a.click();
+  URL.revokeObjectURL(objectUrl);
+}
+
 /** Default readiness checklist used to prefill the "new agent" form. */
 export const DEFAULT_AGENT_SERVICES: AgentServices = {
   iremboTools: true,
