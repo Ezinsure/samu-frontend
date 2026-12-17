@@ -119,3 +119,15 @@ export function publishFormTemplate(
     ),
   );
 }
+
+/** Deactivate a draft or published template (status → archived). */
+export function archiveFormTemplate(
+  id: string,
+): Promise<MutationResult<FormTemplate>> {
+  return runMutation(() =>
+    apiRequest<FormTemplate>(
+      `/form-templates/${encodeURIComponent(id)}/archive`,
+      { method: "POST" },
+    ),
+  );
+}
