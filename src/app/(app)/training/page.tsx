@@ -4,6 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -37,6 +44,9 @@ function attendanceUrl(token: string) {
   return `${window.location.origin}/training/attend/${token}`;
 }
 
+const selectClass =
+  "flex h-10 w-full max-w-md rounded-[var(--radius-md)] border border-border bg-surface px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary-600/30";
+
 export default function TrainingPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
@@ -50,38 +60,59 @@ export default function TrainingPage() {
   const [emailsText, setEmailsText] = useState("");
   const [gaps, setGaps] = useState<GapsPayload | null>(null);
   const [sessions, setSessions] = useState<SessionRow[]>([]);
+  const [selectedSessionId, setSelectedSessionId] = useState<string>("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newDate, setNewDate] = useState(
     new Date().toISOString().slice(0, 10),
   );
 
-  const loadGaps = useCallback(async () => {
-    const data = await apiRequest<GapsPayload>("/training/attendance/gaps");
+  const loadGaps = useCallback(async (sessionId?: string) => {
+    const query = sessionId
+      ? `?sessionId=${encodeURIComponent(sessionId)}`
+      : "";
+    const data = await apiRequest<GapsPayload>(
+      `/training/attendance/gaps${query}`,
+    );
     setGaps(data);
+    if (data.session?.id) setSelectedSessionId(data.session.id);
   }, []);
 
   const loadSessions = useCallback(async () => {
     if (!canManage) return;
     const data = await apiRequest<SessionRow[]>("/training/sessions");
     setSessions(data);
+    setSelectedSessionId((current) => current || data[0]?.id || "");
   }, [canManage]);
 
   useEffect(() => {
-    void loadGaps().catch(() => undefined);
     void loadSessions().catch(() => undefined);
-  }, [loadGaps, loadSessions]);
+  }, [loadSessions]);
+
+  useEffect(() => {
+    if (!selectedSessionId && sessions.length === 0) {
+      void loadGaps().catch(() => undefined);
+      return;
+    }
+    if (!selectedSessionId) return;
+    void loadGaps(selectedSessionId).catch(() => undefined);
+  }, [loadGaps, selectedSessionId, sessions.length]);
 
   async function onCreateSession(event: React.FormEvent) {
     event.preventDefault();
+    setCreating(true);
     try {
       const created = await apiRequest<SessionRow>("/training/sessions", {
         method: "POST",
         body: { title: newTitle, sessionDate: newDate },
       });
-      toast.success("Session created — copy the attendance link below");
+      toast.success("Session created");
       setNewTitle("");
+      setCreateOpen(false);
+      setSelectedSessionId(created.id);
       await loadSessions();
-      await loadGaps();
+      await loadGaps(created.id);
       if (created.attendanceToken) {
         await navigator.clipboard.writeText(
           attendanceUrl(created.attendanceToken),
@@ -92,6 +123,8 @@ export default function TrainingPage() {
       toast.error("Could not create session", {
         description: error instanceof Error ? error.message : undefined,
       });
+    } finally {
+      setCreating(false);
     }
   }
 
@@ -112,8 +145,8 @@ export default function TrainingPage() {
       toast.success(
         `Uploaded — matched ${result.matchedAgents}, unmatched ${result.unmatchedEmails.length}`,
       );
-      await loadGaps();
       await loadSessions();
+      await loadGaps(selectedSessionId || undefined);
     } catch (error) {
       toast.error("Upload failed", {
         description: error instanceof Error ? error.message : undefined,
@@ -125,39 +158,15 @@ export default function TrainingPage() {
     <div className="space-y-6">
       <PageHeader
         title="Training attendance"
-        description="Create a session, share the check-in link with agents, or upload Google Form emails."
+        description="Create a check-in link, then review attendance gaps for each session."
+        actions={
+          canManage ? (
+            <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+              Create training link
+            </Button>
+          ) : undefined
+        }
       />
-
-      {canManage ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">New session + attendance link</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form className="space-y-3" onSubmit={(e) => void onCreateSession(e)}>
-              <div className="space-y-1.5">
-                <Label>Title</Label>
-                <Input
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  required
-                  minLength={2}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Session date</Label>
-                <Input
-                  type="date"
-                  value={newDate}
-                  onChange={(e) => setNewDate(e.target.value)}
-                  required
-                />
-              </div>
-              <Button type="submit">Create & copy link</Button>
-            </form>
-          </CardContent>
-        </Card>
-      ) : null}
 
       {canManage && sessions.length > 0 ? (
         <Card>
@@ -170,15 +179,24 @@ export default function TrainingPage() {
                 key={row.id}
                 className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3 last:border-0 last:pb-0"
               >
-                <div>
-                  <p className="text-sm font-medium">
+                <button
+                  type="button"
+                  className="text-left"
+                  onClick={() => setSelectedSessionId(row.id)}
+                >
+                  <p
+                    className={`text-sm font-medium ${
+                      selectedSessionId === row.id ? "text-primary-700" : ""
+                    }`}
+                  >
                     {row.title ?? "Untitled"} · {row.sessionDate}
                   </p>
                   <p className="text-xs text-foreground-muted">
                     {row.attendanceCount} checked in ·{" "}
                     {row.attendanceOpen ? "Link open" : "Link closed"}
+                    {selectedSessionId === row.id ? " · viewing gaps" : ""}
                   </p>
-                </div>
+                </button>
                 {row.attendanceToken ? (
                   <Button
                     type="button"
@@ -236,12 +254,31 @@ export default function TrainingPage() {
       ) : null}
 
       <Card>
-        <CardHeader>
-          <CardTitle className="text-base">
-            {gaps?.session
-              ? `Gaps · ${gaps.session.title ?? "Latest session"} (${gaps.session.sessionDate})`
-              : "Attendance gaps"}
-          </CardTitle>
+        <CardHeader className="space-y-3">
+          <CardTitle className="text-base">Attendance gaps</CardTitle>
+          {sessions.length > 0 ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="gaps-session">Session</Label>
+              <select
+                id="gaps-session"
+                className={selectClass}
+                value={selectedSessionId}
+                onChange={(e) => setSelectedSessionId(e.target.value)}
+              >
+                {sessions.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {(row.title ?? "Untitled") + " · " + row.sessionDate}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+          {gaps?.session ? (
+            <p className="text-xs text-foreground-muted">
+              Showing gaps for {gaps.session.title ?? "session"} (
+              {gaps.session.sessionDate})
+            </p>
+          ) : null}
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <div>
@@ -270,6 +307,48 @@ export default function TrainingPage() {
           </div>
         </CardContent>
       </Card>
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Create training link</DialogTitle>
+          </DialogHeader>
+          <form className="space-y-3" onSubmit={(e) => void onCreateSession(e)}>
+            <div className="space-y-1.5">
+              <Label htmlFor="new-session-title">Title</Label>
+              <Input
+                id="new-session-title"
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                required
+                minLength={2}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="new-session-date">Session date</Label>
+              <Input
+                id="new-session-date"
+                type="date"
+                value={newDate}
+                onChange={(e) => setNewDate(e.target.value)}
+                required
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setCreateOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={creating}>
+                {creating ? "Creating…" : "Create & copy link"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
