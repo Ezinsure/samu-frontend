@@ -18,6 +18,7 @@ import {
   duplicateEvaluation,
   getEvaluationResults,
   publishEvaluation,
+  reopenEvaluation,
   type EvaluationResults,
 } from "@/lib/api/evaluations";
 import { useAuth } from "@/lib/auth/auth-context";
@@ -82,7 +83,21 @@ export default function IremboEvaluationDetailPage() {
       toast.error("Close failed", { description: result.error });
       return;
     }
-    toast.success("Evaluation closed");
+    toast.success("Evaluation deactivated");
+    void load();
+  }
+
+  async function onReopen() {
+    setBusy(true);
+    const result = await reopenEvaluation(id);
+    setBusy(false);
+    if (!result.ok) {
+      toast.error("Could not activate evaluation", {
+        description: result.error,
+      });
+      return;
+    }
+    toast.success("Evaluation activated — agents can take it again");
     void load();
   }
 
@@ -171,7 +186,17 @@ export default function IremboEvaluationDetailPage() {
                 disabled={busy}
                 onClick={() => void onClose()}
               >
-                Close
+                Deactivate
+              </Button>
+            ) : null}
+            {campaign?.status === "closed" ? (
+              <Button
+                type="button"
+                size="sm"
+                disabled={busy}
+                onClick={() => void onReopen()}
+              >
+                Activate
               </Button>
             ) : null}
             <Button asChild size="sm" variant="secondary">

@@ -206,6 +206,17 @@ export function closeEvaluation(
   );
 }
 
+export function reopenEvaluation(
+  id: string,
+): Promise<MutationResult<EvaluationCampaign>> {
+  return runMutation(() =>
+    apiRequest<EvaluationCampaign>(
+      `/evaluations/${encodeURIComponent(id)}/reopen`,
+      { method: "POST" },
+    ),
+  );
+}
+
 export function listMyEvaluations(): Promise<AgentEvaluationListItem[]> {
   return apiRequest<AgentEvaluationListItem[]>("/evaluations/me");
 }
