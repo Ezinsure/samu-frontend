@@ -28,10 +28,13 @@ function yn(value?: boolean) {
 export function AgentOverviewTab({
   detail,
   hideGps = false,
+  hideClients = false,
 }: {
   detail: AgentDetail;
   /** Irembo partners never see the registered GPS point. */
   hideGps?: boolean;
+  /** Irembo partners do not see client registration counts. */
+  hideClients?: boolean;
 }) {
   const { agent, tcName } = detail;
   const flags =
@@ -71,12 +74,14 @@ export function AgentOverviewTab({
           <Field label="Gender" value={agent.gender ?? "—"} />
           <Field label="Education" value={agent.education ?? "—"} />
           <Field label="TIN" value={agent.tin ?? "—"} />
-          <Field
-            label="Clients registered"
-            value={
-              <span className="tabular-nums">{agent.clientsRegistered}</span>
-            }
-          />
+          {!hideClients ? (
+            <Field
+              label="Clients registered"
+              value={
+                <span className="tabular-nums">{agent.clientsRegistered}</span>
+              }
+            />
+          ) : null}
           <Field
             label="Form submitted"
             value={new Date(agent.createdAt).toLocaleString()}
