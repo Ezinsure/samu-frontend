@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, LogOut, Menu, UserRound } from "lucide-react";
+import { LogOut, Menu, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
+import { NotificationsBell } from "@/components/layout/notifications-bell";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -74,9 +75,7 @@ export function AppTopbar({
 
       <ThemeToggle />
 
-      <Button type="button" variant="ghost" size="icon" aria-label="Notifications">
-        <Bell className="h-5 w-5" />
-      </Button>
+      <NotificationsBell />
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
