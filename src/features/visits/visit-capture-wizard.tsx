@@ -212,8 +212,8 @@ export function VisitCaptureWizard() {
     toast.success("Visit submitted", {
       description:
         result.data.validation === "flagged"
-          ? "GPS flagged for review. Agent confirmation SMS queued."
-          : "GPS accepted. Agent confirmation SMS queued.",
+          ? "GPS flagged for review. Confirmation email sent to the agent."
+          : "GPS accepted. Confirmation email sent to the agent.",
     });
     router.push(`/visits/${result.data.id}`);
   }

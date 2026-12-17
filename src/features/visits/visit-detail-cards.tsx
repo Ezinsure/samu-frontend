@@ -131,7 +131,7 @@ export function VisitSmsCard({ detail }: { detail: VisitDetail }) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <MessageSquare className="h-4 w-4 text-primary-600" />
-          SMS confirmation
+          Agent confirmation
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
@@ -140,8 +140,8 @@ export function VisitSmsCard({ detail }: { detail: VisitDetail }) {
           tone={confirmationTone(detail.confirmationStatus)}
         />
         <p className="text-xs text-foreground-secondary">
-          Agent confirmation is queued when the visit is submitted. Status
-          updates here once the agent responds or the window expires.
+          An email asks the agent to sign in and confirm or dispute this visit.
+          Status updates here once they respond.
         </p>
       </CardContent>
     </Card>

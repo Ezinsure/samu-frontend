@@ -150,3 +150,22 @@ export function createVisit(
     return data.visit;
   });
 }
+
+/** Visits for the signed-in agent portal account. */
+export function listMyVisits(): Promise<VisitListItem[]> {
+  return apiRequest<VisitListItem[]>("/visits/mine");
+}
+
+/** Agent confirms or disputes a pending visit. */
+export function respondToMyVisit(
+  id: string,
+  decision: "confirmed" | "disputed",
+): Promise<MutationResult<VisitListItem>> {
+  return runMutation(async () => {
+    const data = await apiRequest<{ visit: VisitListItem }>(
+      `/visits/${encodeURIComponent(id)}/confirm`,
+      { method: "POST", body: { decision } },
+    );
+    return data.visit;
+  });
+}
