@@ -109,8 +109,8 @@ export default function VisitsPage() {
             <FilterSelect
               value={filters.confirmation}
               onChange={(confirmation) => setFilters({ confirmation })}
-              placeholder={isIrembo ? "Confirmation" : "SMS"}
-              allLabel={isIrembo ? "All confirmation" : "All SMS status"}
+              placeholder="Confirmation"
+              allLabel="All confirmation"
               options={CONFIRMATION_OPTIONS}
             />
             <FilterSelect

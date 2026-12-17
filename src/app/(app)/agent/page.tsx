@@ -49,7 +49,7 @@ export default function AgentPortalPage() {
     <div className="space-y-6">
       <PageHeader
         title="Agent portal"
-        description="Training attendance and open evaluations. Use check-in links from your coordinator for new sessions."
+        description="Confirm field visits, complete evaluations, and manage training attendance."
       />
       <Card>
         <CardHeader>
@@ -57,6 +57,19 @@ export default function AgentPortalPage() {
         </CardHeader>
         <CardContent className="text-sm text-foreground-secondary">
           {user?.name} ({user?.email})
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0">
+          <CardTitle className="text-base">Visit confirmations</CardTitle>
+          <Button asChild size="sm" variant="secondary">
+            <Link href="/agent/visits">Open visits</Link>
+          </Button>
+        </CardHeader>
+        <CardContent className="text-sm text-foreground-secondary">
+          When a coordinator records a visit, you receive an email asking you to
+          confirm or dispute it here.
         </CardContent>
       </Card>
 

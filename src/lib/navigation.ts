@@ -426,6 +426,11 @@ export function getNavGroupsForRole(role: AppRole): NavGroup[] {
             icon: Award,
           },
           {
+            title: "My visits",
+            href: "/agent/visits",
+            icon: ClipboardCheck,
+          },
+          {
             title: "Work location",
             href: "/agent/location",
             icon: MapPinned,

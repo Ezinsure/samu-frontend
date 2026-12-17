@@ -80,7 +80,7 @@ export function buildVisitColumns(options: {
         ]),
     {
       id: "sms",
-      header: hideInternalSignals ? "Confirm" : "SMS",
+      header: "Confirm",
       cell: (row) => (
         <StatusBadge
           label={confirmationLabel(row.confirmationStatus)}
