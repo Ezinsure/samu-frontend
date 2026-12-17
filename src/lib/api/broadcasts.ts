@@ -86,6 +86,14 @@ export interface BroadcastPeriodInput {
   week?: string;
 }
 
+export interface BroadcastAttachment {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
 export interface BroadcastCampaign {
   id: string;
   subject: string;
@@ -105,6 +113,7 @@ export interface BroadcastCampaign {
   completedAt?: string;
   createdAt: string;
   createdBy: { id: string; name: string; email: string };
+  attachments?: BroadcastAttachment[];
 }
 
 export interface BroadcastDelivery {
@@ -194,12 +203,26 @@ export function previewBroadcast(
   });
 }
 
+export function uploadBroadcastAttachment(
+  file: File,
+): Promise<MutationResult<BroadcastAttachment>> {
+  const body = new FormData();
+  body.append("file", file);
+  return runMutation(() =>
+    apiRequest<BroadcastAttachment>("/broadcasts/attachments", {
+      method: "POST",
+      body,
+    }),
+  );
+}
+
 export function createBroadcast(
   input: BroadcastPeriodInput & {
     subject: string;
     bodyTemplate: string;
     templateKey?: string;
     audienceFilter: AudienceFilter;
+    attachmentIds?: string[];
     previewUserId?: string;
     sendNow?: boolean;
   },
