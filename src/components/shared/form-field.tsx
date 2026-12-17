@@ -7,6 +7,11 @@ interface FormFieldProps {
   htmlFor?: string;
   /** Shows a red asterisk after the label. */
   required?: boolean;
+  /**
+   * When true and not required, shows an “Optional” hint on the label
+   * (useful on capture wizards where required vs optional must be obvious).
+   */
+  showOptional?: boolean;
   /** Extra classes, e.g. `md:col-span-2` for full-width fields. */
   className?: string;
   /** Inline validation message under the control. */
@@ -21,6 +26,7 @@ export function FormField({
   label,
   htmlFor,
   required,
+  showOptional,
   className,
   error,
   hint,
@@ -28,11 +34,15 @@ export function FormField({
 }: FormFieldProps) {
   return (
     <div className={cn("space-y-1.5", className)}>
-      <Label htmlFor={htmlFor}>
-        {label}
+      <Label htmlFor={htmlFor} className="inline-flex flex-wrap items-baseline gap-x-1.5">
+        <span>{label}</span>
         {required ? (
-          <span className="ml-0.5 text-[var(--samu-danger)]" aria-hidden>
+          <span className="text-[var(--samu-danger)]" aria-hidden>
             *
+          </span>
+        ) : showOptional ? (
+          <span className="text-xs font-normal text-foreground-muted">
+            Optional
           </span>
         ) : null}
       </Label>
