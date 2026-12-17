@@ -201,15 +201,27 @@ export async function getAgentById(id: string): Promise<Agent | null> {
   return (await getAgentDetail(id))?.agent ?? null;
 }
 
+export type CreateAgentPortalSummary = {
+  user: { id: string; email: string; name: string };
+  invite: "none" | "sent" | "not_configured" | "failed";
+};
+
+export type CreateAgentMutationResult =
+  | { ok: true; agent: Agent; portal?: CreateAgentPortalSummary }
+  | { ok: false; error: string };
+
 export async function createAgent(
   input: AgentInput,
-): Promise<AgentMutationResult> {
+): Promise<CreateAgentMutationResult> {
   try {
-    const data = await apiRequest<{ agent: Agent }>("/agents", {
+    const data = await apiRequest<{
+      agent: Agent;
+      portal?: CreateAgentPortalSummary;
+    }>("/agents", {
       method: "POST",
       body: toAgentPayload(input),
     });
-    return { ok: true, agent: data.agent };
+    return { ok: true, agent: data.agent, portal: data.portal };
   } catch (error) {
     return { ok: false, error: getErrorMessage(error) };
   }
