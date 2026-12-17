@@ -6,6 +6,7 @@ import {
 } from "@/lib/http/client";
 import { apiRequestList } from "@/lib/http/list";
 import { runMutation } from "@/lib/http/mutation";
+import type { AttendanceSummary } from "@/lib/api/training";
 import type {
   Agent,
   AgentServices,
@@ -24,6 +25,8 @@ export interface AgentQuery extends ListQuery {
   status?: string;
   tcUserId?: string;
   compliance?: string;
+  /** Admin/Ops only: "none" lists agents still waiting for a portal login. */
+  portalAccount?: "none" | "has";
 }
 
 export interface AgentExportQuery {
@@ -294,6 +297,83 @@ export function createAgentPortalAccount(id: string) {
     }>(`/agents/${encodeURIComponent(id)}/portal-account`, {
       method: "POST",
     }),
+  );
+}
+
+export interface BulkPortalResult {
+  agentId: string;
+  code?: string;
+  name?: string;
+  outcome: "created" | "skipped" | "failed";
+  message?: string;
+  invite?: "none" | "sent" | "not_configured" | "failed";
+}
+
+export interface BulkPortalSummary {
+  results: BulkPortalResult[];
+  created: number;
+  skipped: number;
+  failed: number;
+}
+
+/** Create portal logins for several certified agents; each gets its own outcome. */
+export function bulkCreateAgentPortalAccounts(agentIds: string[]) {
+  return runMutation(() =>
+    apiRequest<BulkPortalSummary>("/agents/portal-accounts/bulk", {
+      method: "POST",
+      body: { agentIds },
+    }),
+  );
+}
+
+/** Per-agent performance snapshot (visits, training, evaluations). */
+export interface AgentPerformance {
+  agentId: string;
+  clientsRegistered: number;
+  examScore: number | null;
+  visits: {
+    total: number;
+    last30Days: number;
+    lastVisitAt: string | null;
+    confirmed: number;
+    disputed: number;
+    pending: number;
+    expired: number;
+    deliveryFailed: number;
+    /** Share of answered visits the agent confirmed; null if none answered. */
+    confirmationRatePercent: number | null;
+  };
+  training: AttendanceSummary;
+  evaluations: {
+    submitted: number;
+    averagePercent: number | null;
+    hasPortalAccount: boolean;
+    pending: Array<{ campaignId: string; title: string; closesAt?: string }>;
+    items: Array<{
+      campaignId: string;
+      title: string;
+      scoreCorrect: number;
+      scoreTotal: number;
+      percent: number;
+      submittedAt: string;
+    }>;
+  };
+}
+
+export function getAgentPerformance(id: string): Promise<AgentPerformance> {
+  return apiRequest<AgentPerformance>(
+    `/agents/${encodeURIComponent(id)}/performance`,
+  );
+}
+
+/** Roles that see the Performance / Training / Evaluations tabs (mirrors the API). */
+export function canViewAgentPerformance(viewer?: SessionUser | null) {
+  return (
+    viewer?.role === "ADMIN" ||
+    viewer?.role === "OPERATIONS_MANAGER" ||
+    viewer?.role === "MD_VIEWER" ||
+    viewer?.role === "TERRITORY_COORDINATOR" ||
+    viewer?.role === "IREMBO_PARTNER"
   );
 }
 
