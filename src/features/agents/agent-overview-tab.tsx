@@ -25,7 +25,14 @@ function yn(value?: boolean) {
 }
 
 /** Contact, identity, geography, registration, and assignment for one agent. */
-export function AgentOverviewTab({ detail }: { detail: AgentDetail }) {
+export function AgentOverviewTab({
+  detail,
+  hideGps = false,
+}: {
+  detail: AgentDetail;
+  /** Irembo partners never see the registered GPS point. */
+  hideGps?: boolean;
+}) {
   const { agent, tcName } = detail;
   const flags =
     [
@@ -120,16 +127,18 @@ export function AgentOverviewTab({ detail }: { detail: AgentDetail }) {
             label="Recruited by"
             value={agent.recruitedByName ?? "—"}
           />
-          <Field
-            className="sm:col-span-2"
-            label="Registered GPS"
-            value={
-              <span className="tabular-nums">
-                {agent.registeredLocation.lat.toFixed(5)},{" "}
-                {agent.registeredLocation.lng.toFixed(5)}
-              </span>
-            }
-          />
+          {hideGps ? null : (
+            <Field
+              className="sm:col-span-2"
+              label="Registered GPS"
+              value={
+                <span className="tabular-nums">
+                  {agent.registeredLocation.lat.toFixed(5)},{" "}
+                  {agent.registeredLocation.lng.toFixed(5)}
+                </span>
+              }
+            />
+          )}
           <Field
             label="Last visit"
             value={

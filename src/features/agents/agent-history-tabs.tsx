@@ -2,6 +2,7 @@ import Link from "next/link";
 import { DataTable } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
 import type { AgentAssignment } from "@/lib/api";
+import { confirmationLabel, confirmationTone } from "@/lib/visits/presentation";
 import type { Visit } from "@/types";
 
 function validationTone(validation: Visit["validation"]) {
@@ -10,8 +11,17 @@ function validationTone(validation: Visit["validation"]) {
   return "danger" as const;
 }
 
-/** Recent visits for an agent (links to the visit detail page). */
-export function AgentVisitsTab({ visits }: { visits: Visit[] }) {
+/**
+ * Recent visits for an agent (links to the visit detail page).
+ * `hideInternalSignals` drops GPS validation and distance (Irembo partners).
+ */
+export function AgentVisitsTab({
+  visits,
+  hideInternalSignals = false,
+}: {
+  visits: Visit[];
+  hideInternalSignals?: boolean;
+}) {
   return (
     <DataTable
       data={visits}
@@ -32,23 +42,40 @@ export function AgentVisitsTab({ visits }: { visits: Visit[] }) {
           ),
         },
         { id: "purpose", header: "Purpose", cell: (row) => row.purpose },
+        ...(hideInternalSignals
+          ? []
+          : [
+              {
+                id: "validation",
+                header: "Validation",
+                cell: (row: Visit) => (
+                  <StatusBadge
+                    label={row.validation}
+                    tone={validationTone(row.validation)}
+                  />
+                ),
+              },
+            ]),
         {
-          id: "validation",
-          header: "Validation",
+          id: "confirmation",
+          header: "Agent confirmation",
           cell: (row) => (
             <StatusBadge
-              label={row.validation}
-              tone={validationTone(row.validation)}
+              label={confirmationLabel(row.confirmationStatus)}
+              tone={confirmationTone(row.confirmationStatus)}
             />
           ),
         },
-        { id: "sms", header: "SMS", cell: (row) => row.confirmationStatus },
-        {
-          id: "distance",
-          header: "Distance",
-          align: "right",
-          cell: (row) => `${row.distanceFromRegisteredMeters}m`,
-        },
+        ...(hideInternalSignals
+          ? []
+          : [
+              {
+                id: "distance",
+                header: "Distance",
+                align: "right" as const,
+                cell: (row: Visit) => `${row.distanceFromRegisteredMeters}m`,
+              },
+            ]),
       ]}
     />
   );
