@@ -1,10 +1,18 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Eye, MoreVertical, Pencil } from "lucide-react";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { agentStatusTone, complianceLabel, complianceTone } from "@/lib/api";
 import type { AgentRow } from "@/lib/api";
 import {
@@ -12,6 +20,57 @@ import {
   networkRoleLabel,
   networkRoleTone,
 } from "@/lib/network-labels";
+
+function AgentRowActions({
+  row,
+  canEdit,
+}: {
+  row: AgentRow;
+  canEdit: boolean;
+}) {
+  const router = useRouter();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Actions for ${row.name}`}
+        >
+          <MoreVertical className="h-4 w-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      {/* Portaled menu + collisionPadding keeps first/last rows from clipping. */}
+      <DropdownMenuContent
+        align="end"
+        side="bottom"
+        sideOffset={4}
+        collisionPadding={12}
+        className="min-w-[10.5rem]"
+      >
+        <DropdownMenuItem
+          onSelect={() => {
+            router.push(`/agents/${row.id}`);
+          }}
+        >
+          <Eye className="h-4 w-4" />
+          View
+        </DropdownMenuItem>
+        {canEdit ? (
+          <DropdownMenuItem
+            onSelect={() => {
+              router.push(`/agents/${row.id}/edit`);
+            }}
+          >
+            <Pencil className="h-4 w-4" />
+            Edit
+          </DropdownMenuItem>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 /** Certified + email + no portal yet → ready for a one-click account. */
 export function isPortalReady(row: AgentRow): boolean {
@@ -203,16 +262,11 @@ export function AgentsTable({
     {
       id: "actions",
       header: "",
+      className: "w-12",
+      align: "right",
       cell: (row) => (
-        <div className="flex justify-end gap-1">
-          <Button asChild variant="ghost" size="sm">
-            <Link href={`/agents/${row.id}`}>View</Link>
-          </Button>
-          {canEdit ? (
-            <Button asChild variant="ghost" size="sm">
-              <Link href={`/agents/${row.id}/edit`}>Edit</Link>
-            </Button>
-          ) : null}
+        <div className="flex justify-end">
+          <AgentRowActions row={row} canEdit={canEdit} />
         </div>
       ),
     },
