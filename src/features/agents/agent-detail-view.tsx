@@ -104,7 +104,9 @@ export function AgentDetailView({
       <Tabs defaultValue="overview">
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="services">Services</TabsTrigger>
+          {!isIrembo ? (
+            <TabsTrigger value="services">Services</TabsTrigger>
+          ) : null}
           {showPerformance ? (
             <TabsTrigger value="performance">Performance</TabsTrigger>
           ) : null}
@@ -119,24 +121,42 @@ export function AgentDetailView({
         </TabsList>
 
         <TabsContent value="overview" className="grid gap-4 lg:grid-cols-2">
-          <AgentOverviewTab detail={detail} hideGps={isIrembo} />
+          <AgentOverviewTab
+            detail={detail}
+            hideGps={isIrembo}
+            hideClients={isIrembo}
+          />
         </TabsContent>
-        <TabsContent value="services" className="grid gap-3 sm:grid-cols-2">
-          <AgentServicesTab services={agent.services} />
-        </TabsContent>
+        {!isIrembo ? (
+          <TabsContent value="services" className="grid gap-3 sm:grid-cols-2">
+            <AgentServicesTab services={agent.services} />
+          </TabsContent>
+        ) : null}
         {showPerformance ? (
           <TabsContent value="performance">
-            <AgentPerformancePanels agentId={agent.id} tab="performance" />
+            <AgentPerformancePanels
+              agentId={agent.id}
+              tab="performance"
+              hideClients={isIrembo}
+            />
           </TabsContent>
         ) : null}
         {showPerformance ? (
           <TabsContent value="training">
-            <AgentPerformancePanels agentId={agent.id} tab="training" />
+            <AgentPerformancePanels
+              agentId={agent.id}
+              tab="training"
+              hideClients={isIrembo}
+            />
           </TabsContent>
         ) : null}
         {showPerformance ? (
           <TabsContent value="evaluations">
-            <AgentPerformancePanels agentId={agent.id} tab="evaluations" />
+            <AgentPerformancePanels
+              agentId={agent.id}
+              tab="evaluations"
+              hideClients={isIrembo}
+            />
           </TabsContent>
         ) : null}
         <TabsContent value="visits">
