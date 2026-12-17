@@ -42,8 +42,8 @@ export function confirmationTone(status: SmsConfirmationStatus) {
 
 export function confirmationLabel(status: SmsConfirmationStatus) {
   if (status === "confirmed") return "Confirmed";
-  if (status === "pending") return "Pending email";
+  if (status === "pending") return "Awaiting response";
   if (status === "disputed") return "Disputed";
-  if (status === "delivery_failed") return "Email failed";
+  if (status === "delivery_failed") return "Email failed — still open";
   return "Expired";
 }

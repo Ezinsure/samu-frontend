@@ -68,7 +68,7 @@ export default function VisitDetailPage() {
             <VisitSummaryCard detail={detail} />
             <div className="space-y-4">
               {!isIrembo ? <VisitGpsCard detail={detail} /> : null}
-              <VisitSmsCard detail={detail} />
+              <VisitSmsCard detail={detail} onUpdated={state.reload} />
             </div>
           </div>
 

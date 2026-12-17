@@ -4,11 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { ErrorState } from "@/components/shared/error-state";
+import { FormField } from "@/components/shared/form-field";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import {
   listMyVisits,
   respondToMyVisit,
@@ -24,6 +26,7 @@ export default function AgentVisitsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [notes, setNotes] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -43,7 +46,7 @@ export default function AgentVisitsPage() {
 
   async function respond(id: string, decision: "confirmed" | "disputed") {
     setBusyId(id);
-    const result = await respondToMyVisit(id, decision);
+    const result = await respondToMyVisit(id, decision, notes[id]);
     setBusyId(null);
     if (!result.ok) {
       toast.error("Could not update visit", { description: result.error });
@@ -65,7 +68,7 @@ export default function AgentVisitsPage() {
     <div className="space-y-6">
       <PageHeader
         title="My visits"
-        description="Confirm or dispute field visits recorded by your territory coordinator."
+        description="Confirm or dispute field visits. You can also use the signed link from your confirmation email — no sign-in required."
       />
 
       {loading ? (
@@ -93,18 +96,49 @@ export default function AgentVisitsPage() {
                 pending.map((row) => (
                   <div
                     key={row.id}
-                    className="flex flex-col gap-3 rounded-[var(--radius-md)] border border-border p-4 sm:flex-row sm:items-center sm:justify-between"
+                    className="space-y-3 rounded-[var(--radius-md)] border border-border p-4"
                   >
-                    <div>
-                      <p className="font-medium">{row.purpose}</p>
-                      <p className="text-xs text-foreground-secondary">
-                        {format(new Date(row.startedAt), "dd MMM yyyy HH:mm")} ·{" "}
-                        {row.durationMinutes} min · {row.tcName}
-                      </p>
-                      <p className="mt-1 text-sm text-foreground-secondary">
-                        {row.activities}
-                      </p>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                      <div>
+                        <p className="font-medium">{row.purpose}</p>
+                        <p className="text-xs text-foreground-secondary">
+                          {format(new Date(row.startedAt), "dd MMM yyyy HH:mm")} ·{" "}
+                          {row.durationMinutes} min · {row.tcName}
+                        </p>
+                        <p className="mt-1 text-sm text-foreground-secondary">
+                          {row.activities}
+                        </p>
+                      </div>
+                      <StatusBadge
+                        label={confirmationLabel(row.confirmationStatus)}
+                        tone={confirmationTone(row.confirmationStatus)}
+                        showIcon={false}
+                      />
                     </div>
+                    {row.confirmationStatus === "delivery_failed" ? (
+                      <p className="text-xs text-amber-800 dark:text-amber-200">
+                        The confirmation email did not go through. You can still
+                        confirm or dispute here.
+                      </p>
+                    ) : null}
+                    <FormField
+                      label="Note (optional — recommended if disputing)"
+                      htmlFor={`note-${row.id}`}
+                    >
+                      <Textarea
+                        id={`note-${row.id}`}
+                        rows={2}
+                        maxLength={1000}
+                        value={notes[row.id] ?? ""}
+                        onChange={(e) =>
+                          setNotes((current) => ({
+                            ...current,
+                            [row.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="e.g. The coordinator did not visit that day"
+                      />
+                    </FormField>
                     <div className="flex flex-wrap gap-2">
                       <Button
                         type="button"
@@ -112,7 +146,7 @@ export default function AgentVisitsPage() {
                         disabled={busyId === row.id}
                         onClick={() => void respond(row.id, "confirmed")}
                       >
-                        Confirm
+                        Confirm visit
                       </Button>
                       <Button
                         type="button"
@@ -121,7 +155,7 @@ export default function AgentVisitsPage() {
                         disabled={busyId === row.id}
                         onClick={() => void respond(row.id, "disputed")}
                       >
-                        Dispute
+                        Dispute visit
                       </Button>
                     </div>
                   </div>

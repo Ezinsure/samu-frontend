@@ -52,7 +52,7 @@ export function ReviewStep({
       <ReviewRow label="Outcome" value={outcome} />
       <p className="rounded-[var(--radius-md)] border border-border bg-background p-3 text-xs text-foreground-secondary">
         Submitting stores the visit, updates the agent&apos;s last visit,
-        emails the agent to confirm, and opens a fraud flag if the
+        emails the agent a signed confirm link, and opens a fraud flag if the
         server-checked GPS distance exceeds the {thresholdMeters}m threshold.
       </p>
     </div>

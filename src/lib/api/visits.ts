@@ -160,12 +160,59 @@ export function listMyVisits(): Promise<VisitListItem[]> {
 export function respondToMyVisit(
   id: string,
   decision: "confirmed" | "disputed",
+  note?: string,
 ): Promise<MutationResult<VisitListItem>> {
   return runMutation(async () => {
     const data = await apiRequest<{ visit: VisitListItem }>(
       `/visits/${encodeURIComponent(id)}/confirm`,
-      { method: "POST", body: { decision } },
+      { method: "POST", body: { decision, note: note?.trim() || undefined } },
     );
     return data.visit;
   });
+}
+
+export interface VisitConfirmPreview {
+  visitId: string;
+  purpose: string;
+  visitedAt: string;
+  durationMinutes: number;
+  activities: string;
+  tcName: string;
+  agentName: string;
+  confirmationStatus: VisitListItem["confirmationStatus"];
+  canRespond: boolean;
+}
+
+/** Public signed-link preview (no login). */
+export function getVisitConfirmPreview(
+  token: string,
+): Promise<VisitConfirmPreview> {
+  return apiRequest<VisitConfirmPreview>(
+    `/public/visit-confirm/${encodeURIComponent(token)}`,
+  );
+}
+
+/** Public signed-link confirm/dispute (no login). */
+export function respondViaVisitConfirmLink(
+  token: string,
+  input: { decision: "confirmed" | "disputed"; note?: string },
+): Promise<MutationResult<VisitConfirmPreview>> {
+  return runMutation(() =>
+    apiRequest<VisitConfirmPreview>(
+      `/public/visit-confirm/${encodeURIComponent(token)}`,
+      { method: "POST", body: input },
+    ),
+  );
+}
+
+/** Staff: resend the signed confirmation email. */
+export function resendVisitConfirmation(id: string) {
+  return runMutation(() =>
+    apiRequest<{
+      outcome: "sent" | "logged" | "no_email" | "failed";
+      visit: VisitListItem;
+    }>(`/visits/${encodeURIComponent(id)}/resend-confirmation`, {
+      method: "POST",
+    }),
+  );
 }
