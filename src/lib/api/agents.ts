@@ -124,8 +124,11 @@ export function canManageAgents(viewer?: SessionUser | null) {
 
 /** Network CSV export — HO staff only. */
 export function canExportAgents(viewer?: SessionUser | null) {
+  // Matches GET /agents/export.csv (no GPS columns, so safe for partners).
   return (
-    viewer?.role === "ADMIN" || viewer?.role === "OPERATIONS_MANAGER"
+    viewer?.role === "ADMIN" ||
+    viewer?.role === "OPERATIONS_MANAGER" ||
+    viewer?.role === "IREMBO_PARTNER"
   );
 }
 

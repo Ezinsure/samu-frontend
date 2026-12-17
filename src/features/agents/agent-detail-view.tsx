@@ -38,6 +38,8 @@ export function AgentDetailView({
 }) {
   const { agent } = detail;
   const canCapture = canCaptureVisits(viewer);
+  // Partners review visit content, never GPS evidence (mirrors the /visits pages).
+  const isIrembo = viewer?.role === "IREMBO_PARTNER";
 
   return (
     <div className="space-y-6">
@@ -105,13 +107,16 @@ export function AgentDetailView({
         </TabsList>
 
         <TabsContent value="overview" className="grid gap-4 lg:grid-cols-2">
-          <AgentOverviewTab detail={detail} />
+          <AgentOverviewTab detail={detail} hideGps={isIrembo} />
         </TabsContent>
         <TabsContent value="services" className="grid gap-3 sm:grid-cols-2">
           <AgentServicesTab services={agent.services} />
         </TabsContent>
         <TabsContent value="visits">
-          <AgentVisitsTab visits={detail.visits} />
+          <AgentVisitsTab
+            visits={detail.visits}
+            hideInternalSignals={isIrembo}
+          />
         </TabsContent>
         <TabsContent value="assignments">
           <AgentAssignmentsTab assignments={detail.assignments} />
