@@ -18,6 +18,7 @@ import {
 } from "@/lib/network-labels";
 import { canViewAgentPerformance } from "@/lib/api/agents";
 import { AgentAssignmentsTab, AgentVisitsTab } from "./agent-history-tabs";
+import { AgentLocationHistoryTab } from "./agent-location-history-tab";
 import { AgentOverviewTab } from "./agent-overview-tab";
 import { AgentPerformancePanels } from "./agent-performance-tabs";
 import { AgentPipelineActions } from "./agent-pipeline-actions";
@@ -118,6 +119,9 @@ export function AgentDetailView({
           ) : null}
           <TabsTrigger value="visits">Visit history</TabsTrigger>
           <TabsTrigger value="assignments">Assignments</TabsTrigger>
+          {!isIrembo ? (
+            <TabsTrigger value="locations">Location history</TabsTrigger>
+          ) : null}
         </TabsList>
 
         <TabsContent value="overview" className="grid gap-4 lg:grid-cols-2">
@@ -168,6 +172,11 @@ export function AgentDetailView({
         <TabsContent value="assignments">
           <AgentAssignmentsTab assignments={detail.assignments} />
         </TabsContent>
+        {!isIrembo ? (
+          <TabsContent value="locations">
+            <AgentLocationHistoryTab agentId={agent.id} />
+          </TabsContent>
+        ) : null}
       </Tabs>
     </div>
   );

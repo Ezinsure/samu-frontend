@@ -3,6 +3,8 @@ import { runMutation, type MutationResult } from "@/lib/http/mutation";
 
 export type LocationChangeStatus =
   | "pending"
+  | "pending_tc"
+  | "pending_admin"
   | "approved"
   | "rejected"
   | "cancelled";
