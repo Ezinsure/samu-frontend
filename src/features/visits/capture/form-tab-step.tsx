@@ -96,15 +96,16 @@ function QuestionField({
           {options.map((option) => (
             <label
               key={option}
-              className="flex cursor-pointer items-center gap-2 rounded-[var(--radius-md)] border border-border px-3 py-2 text-sm"
+              className="flex cursor-pointer items-start gap-2 rounded-[var(--radius-md)] border border-border px-3 py-2 text-sm"
             >
               <input
                 type="radio"
+                className="mt-1 shrink-0"
                 name={id}
                 checked={value === option}
                 onChange={() => onChange(option)}
               />
-              {option}
+              <span className="whitespace-pre-wrap break-words">{option}</span>
             </label>
           ))}
         </div>
@@ -123,9 +124,10 @@ function QuestionField({
             return (
               <label
                 key={option}
-                className="flex cursor-pointer items-center gap-3 rounded-[var(--radius-md)] border border-border px-3 py-2 text-sm"
+                className="flex cursor-pointer items-start gap-3 rounded-[var(--radius-md)] border border-border px-3 py-2 text-sm"
               >
                 <Checkbox
+                  className="mt-0.5"
                   checked={checked}
                   onCheckedChange={(next) => {
                     if (next === true) {
@@ -135,7 +137,7 @@ function QuestionField({
                     }
                   }}
                 />
-                {option}
+                <span className="whitespace-pre-wrap break-words">{option}</span>
               </label>
             );
           })}
