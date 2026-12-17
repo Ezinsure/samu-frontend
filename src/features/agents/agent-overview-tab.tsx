@@ -36,6 +36,8 @@ export function AgentOverviewTab({ detail }: { detail: AgentDetail }) {
       .join(" · ") || "—";
 
   const nidDisplay = agent.nidNumber ?? agent.nidMasked;
+  const nidNeedsReentry =
+    agent.nidFullAvailable === false && Boolean(agent.nidMasked);
 
   return (
     <>
@@ -50,6 +52,13 @@ export function AgentOverviewTab({ detail }: { detail: AgentDetail }) {
             label="National ID"
             value={<span className="tabular-nums">{nidDisplay ?? "—"}</span>}
           />
+          {nidNeedsReentry ? (
+            <div className="sm:col-span-2 rounded-[var(--radius-md)] border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-100">
+              Only a masked NID is on file for this agent. The full number was
+              never stored encrypted, so it cannot be recovered. Edit the agent
+              and re-enter the 16-digit NID to store it securely.
+            </div>
+          ) : null}
           <Field label="NID verified" value={yn(agent.nidVerified)} />
           <Field label="Age" value={agent.age ?? "—"} />
           <Field label="Gender" value={agent.gender ?? "—"} />

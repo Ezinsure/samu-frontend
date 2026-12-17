@@ -312,7 +312,7 @@ export function AgentForm({
               id="nid"
               value={nidNumber}
               onChange={(e) => setNidNumber(normalizeNidDigits(e.target.value))}
-              required={!initial}
+              required={!initial || initial.nidFullAvailable === false}
               {...nidInputProps()}
               placeholder={
                 initial
@@ -320,6 +320,17 @@ export function AgentForm({
                   : "16 digits"
               }
             />
+            {initial?.nidFullAvailable === false ? (
+              <p className="mt-1.5 text-xs text-amber-800 dark:text-amber-200">
+                Full NID cannot be recovered from the historical mask. Enter the
+                16-digit number to encrypt and store it going forward.
+              </p>
+            ) : initial?.nidNumber ? (
+              <p className="mt-1.5 text-xs text-foreground-muted">
+                Leave blank to keep the current NID. Enter a new number only to
+                replace it.
+              </p>
+            ) : null}
           </FormField>
           <FormField label="Age" htmlFor="age" required>
             <Input

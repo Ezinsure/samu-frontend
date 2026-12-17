@@ -9,8 +9,8 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { VisitFormEditorDialog } from "@/features/form-templates/visit-form-editor-dialog";
 import {
-  createFormTemplate,
   listFormTemplates,
   publishFormTemplate,
   type FormTemplate,
@@ -27,7 +27,8 @@ export default function IremboVisitFormsPage() {
   const [rows, setRows] = useState<FormTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editing, setEditing] = useState<FormTemplate | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -47,66 +48,24 @@ export default function IremboVisitFormsPage() {
 
   if (user && !canManage) return <PermissionDenied />;
 
-  async function seedStarter() {
-    setCreating(true);
-    const result = await createFormTemplate({
-      key: `visit-starter-${Date.now().toString(36)}`,
-      title: "TC visit questions",
-      description: "Starter visit form — edit tabs and publish when ready.",
-      purpose: "visit",
-      tabs: [
-        {
-          id: "branding",
-          title: "Branding",
-          sortOrder: 0,
-          questions: [
-            {
-              id: "jacket",
-              type: "yes_no",
-              label: "Jacket visible?",
-              required: true,
-              sortOrder: 0,
-            },
-            {
-              id: "badge",
-              type: "yes_no",
-              label: "Badge visible?",
-              required: true,
-              sortOrder: 1,
-            },
-            {
-              id: "tariff",
-              type: "yes_no",
-              label: "Tariff visible?",
-              required: true,
-              sortOrder: 2,
-            },
-          ],
-        },
-      ],
-    });
-    setCreating(false);
-    if (!result.ok) {
-      toast.error("Could not create template", { description: result.error });
-      return;
-    }
-    toast.success("Draft visit template created");
-    void load();
+  function openCreate() {
+    setEditing(null);
+    setEditorOpen(true);
+  }
+
+  function openEdit(row: FormTemplate) {
+    setEditing(row);
+    setEditorOpen(true);
   }
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Visit forms"
-        description="Create and publish the question tabs Territory Coordinators see when capturing visits."
+        description="Create and edit the question tabs Territory Coordinators see when capturing visits, then publish when ready."
         actions={
-          <Button
-            type="button"
-            size="sm"
-            disabled={creating}
-            onClick={() => void seedStarter()}
-          >
-            {creating ? "Creating…" : "New draft from branding starter"}
+          <Button type="button" size="sm" onClick={openCreate}>
+            New visit form
           </Button>
         }
       />
@@ -122,72 +81,92 @@ export default function IremboVisitFormsPage() {
       ) : rows.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-sm text-foreground-secondary">
-            No visit templates yet. Create a branding starter draft, then publish
-            it when the questions are ready for TCs.
+            No visit templates yet. Create a draft with tabs and questions, then
+            publish it when TCs should start using it.
           </CardContent>
         </Card>
       ) : (
         <div className="space-y-3">
-          {rows.map((row) => (
-            <Card key={row.id}>
-              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-2">
-                <div>
-                  <CardTitle className="text-base">{row.title}</CardTitle>
-                  <p className="text-xs text-foreground-muted">
-                    {row.key}
-                    {row.latestVersion
-                      ? ` · v${row.latestVersion.version}`
-                      : ""}
-                    {row.latestVersion?.tabs
-                      ? ` · ${row.latestVersion.tabs.length} tab(s)`
-                      : ""}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge
-                    label={row.status}
-                    tone={
-                      row.status === "published"
-                        ? "success"
-                        : row.status === "archived"
-                          ? "neutral"
-                          : "warning"
-                    }
-                    showIcon={false}
-                  />
-                  {row.status !== "published" ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => {
-                        void (async () => {
-                          const result = await publishFormTemplate(row.id);
-                          if (!result.ok) {
-                            toast.error("Publish failed", {
-                              description: result.error,
-                            });
-                            return;
-                          }
-                          toast.success("Template published");
-                          void load();
-                        })();
-                      }}
-                    >
-                      Publish
-                    </Button>
-                  ) : null}
-                </div>
-              </CardHeader>
-              {row.description ? (
-                <CardContent className="pt-0 text-sm text-foreground-secondary">
-                  {row.description}
-                </CardContent>
-              ) : null}
-            </Card>
-          ))}
+          {rows.map((row) => {
+            const tabCount =
+              row.latestVersion?.tabs?.length ??
+              row.publishedVersion?.tabs?.length ??
+              0;
+            return (
+              <Card key={row.id}>
+                <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-2">
+                  <div>
+                    <CardTitle className="text-base">{row.title}</CardTitle>
+                    <p className="text-xs text-foreground-muted">
+                      {row.key}
+                      {row.latestVersion
+                        ? ` · v${row.latestVersion.version}`
+                        : ""}
+                      {tabCount ? ` · ${tabCount} tab(s)` : ""}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge
+                      label={row.status}
+                      tone={
+                        row.status === "published"
+                          ? "success"
+                          : row.status === "archived"
+                            ? "neutral"
+                            : "warning"
+                      }
+                      showIcon={false}
+                    />
+                    {row.status !== "archived" ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => openEdit(row)}
+                      >
+                        Edit
+                      </Button>
+                    ) : null}
+                    {row.status !== "published" && row.status !== "archived" ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => {
+                          void (async () => {
+                            const result = await publishFormTemplate(row.id);
+                            if (!result.ok) {
+                              toast.error("Publish failed", {
+                                description: result.error,
+                              });
+                              return;
+                            }
+                            toast.success("Template published");
+                            void load();
+                          })();
+                        }}
+                      >
+                        Publish
+                      </Button>
+                    ) : null}
+                  </div>
+                </CardHeader>
+                {row.description ? (
+                  <CardContent className="pt-0 text-sm text-foreground-secondary">
+                    {row.description}
+                  </CardContent>
+                ) : null}
+              </Card>
+            );
+          })}
         </div>
       )}
+
+      <VisitFormEditorDialog
+        open={editorOpen}
+        onOpenChange={setEditorOpen}
+        template={editing}
+        onSaved={() => void load()}
+      />
     </div>
   );
 }

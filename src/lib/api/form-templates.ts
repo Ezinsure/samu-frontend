@@ -83,6 +83,28 @@ export function createFormTemplate(input: {
   );
 }
 
+export function getFormTemplate(id: string): Promise<FormTemplate> {
+  return apiRequest<FormTemplate>(
+    `/form-templates/${encodeURIComponent(id)}`,
+  );
+}
+
+export function updateFormTemplateDraft(
+  id: string,
+  input: {
+    title?: string;
+    description?: string | null;
+    tabs?: FormTab[];
+  },
+): Promise<MutationResult<FormTemplate>> {
+  return runMutation(() =>
+    apiRequest<FormTemplate>(`/form-templates/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: input,
+    }),
+  );
+}
+
 export function publishFormTemplate(
   id: string,
 ): Promise<MutationResult<FormTemplate>> {
