@@ -29,6 +29,8 @@ export interface EvaluationCampaign {
   updatedAt: string;
   submissionCount?: number;
   averagePercent?: number | null;
+  expectedAgents?: number;
+  completionRate?: number | null;
   templateVersion?: {
     id: string;
     version: number;
@@ -44,6 +46,8 @@ export interface EvaluationOverview {
   closedCampaigns: number;
   totalSubmissions: number;
   averagePercent: number | null;
+  expectedCertifiedAgents?: number;
+  gradeDistribution?: Record<string, number>;
   recent: EvaluationCampaign[];
 }
 
@@ -90,6 +94,16 @@ export interface EvaluationResults {
     submittedAt: string;
     freeText: Record<string, unknown>;
     answers: Record<string, unknown>;
+  }>;
+  expectedAgents?: number;
+  notSubmittedCount?: number;
+  completionRate?: number | null;
+  gradeDistribution?: Record<string, number>;
+  notSubmitted?: Array<{
+    agentUserId: string;
+    agentName: string;
+    agentCode?: string;
+    email: string;
   }>;
   meta: {
     page: number;
@@ -236,6 +250,8 @@ export function submitMyEvaluation(
     scoreCorrect: number;
     scoreTotal: number;
     percent: number;
+    gradeLetter?: string;
+    gradeLabel?: string;
     submittedAt: string;
     message: string;
   }>

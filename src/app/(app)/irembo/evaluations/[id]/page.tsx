@@ -218,36 +218,90 @@ export default function IremboEvaluationDetailPage() {
         <ErrorState title="Not found" description="Evaluation missing." />
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <StatusBadge
-              label={campaign.status}
-              tone={
-                campaign.status === "open"
-                  ? "success"
-                  : campaign.status === "closed"
-                    ? "neutral"
-                    : "warning"
-              }
-              showIcon={false}
-            />
-            <span className="text-foreground-muted">
-              {data.meta.total} participant
-              {data.meta.total === 1 ? "" : "s"}
-              {campaign.averagePercent != null
-                ? ` · avg ${campaign.averagePercent}%`
-                : ""}
-            </span>
-            {campaign.externalLink ? (
-              <a
-                href={campaign.externalLink}
-                target="_blank"
-                rel="noreferrer"
-                className="text-primary underline"
-              >
-                External form link
-              </a>
-            ) : null}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Card>
+              <CardContent className="flex min-h-[96px] flex-col justify-between gap-2 px-4 py-4">
+                <p className="text-xs font-medium uppercase tracking-wide text-foreground-muted">
+                  Status
+                </p>
+                <StatusBadge
+                  label={campaign.status}
+                  tone={
+                    campaign.status === "open"
+                      ? "success"
+                      : campaign.status === "closed"
+                        ? "neutral"
+                        : "warning"
+                  }
+                  showIcon={false}
+                />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="flex min-h-[96px] flex-col justify-between gap-2 px-4 py-4">
+                <p className="text-xs font-medium uppercase tracking-wide text-foreground-muted">
+                  Submitted
+                </p>
+                <p className="text-3xl font-semibold tabular-nums">
+                  {data.meta.total}
+                  {data.expectedAgents != null ? (
+                    <span className="text-base font-normal text-foreground-muted">
+                      {" "}
+                      / {data.expectedAgents}
+                    </span>
+                  ) : null}
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="flex min-h-[96px] flex-col justify-between gap-2 px-4 py-4">
+                <p className="text-xs font-medium uppercase tracking-wide text-foreground-muted">
+                  Avg score
+                </p>
+                <p className="text-3xl font-semibold tabular-nums">
+                  {campaign.averagePercent != null
+                    ? `${campaign.averagePercent}%`
+                    : "—"}
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="flex min-h-[96px] flex-col justify-between gap-2 px-4 py-4">
+                <p className="text-xs font-medium uppercase tracking-wide text-foreground-muted">
+                  Completion
+                </p>
+                <p className="text-3xl font-semibold tabular-nums">
+                  {data.completionRate != null
+                    ? `${data.completionRate}%`
+                    : "—"}
+                </p>
+              </CardContent>
+            </Card>
           </div>
+
+          {data.gradeDistribution && data.meta.total > 0 ? (
+            <div className="flex flex-wrap gap-2 text-sm">
+              {(["A", "B", "C", "D", "F"] as const).map((letter) => (
+                <span
+                  key={letter}
+                  className="rounded-md border border-border bg-muted/30 px-2.5 py-1 tabular-nums"
+                >
+                  {letter}: {data.gradeDistribution?.[letter] ?? 0}
+                </span>
+              ))}
+            </div>
+          ) : null}
+
+          {campaign.externalLink ? (
+            <a
+              href={campaign.externalLink}
+              target="_blank"
+              rel="noreferrer"
+              className="text-sm text-primary underline"
+            >
+              External form link
+            </a>
+          ) : null}
 
           {campaign.status === "draft" ? (
             <Card>
@@ -317,6 +371,42 @@ export default function IremboEvaluationDetailPage() {
               })}
             </CardContent>
           </Card>
+
+          {(data.notSubmittedCount ?? 0) > 0 ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">
+                  Not submitted ({data.notSubmittedCount})
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {(data.notSubmitted?.length ?? 0) === 0 ? (
+                  <p className="text-sm text-foreground-secondary">
+                    {data.notSubmittedCount} certified agents have not submitted
+                    yet.
+                  </p>
+                ) : (
+                  <ul className="max-h-48 space-y-1 overflow-y-auto text-sm">
+                    {data.notSubmitted!.map((a) => (
+                      <li key={a.agentUserId}>
+                        <span className="font-medium">{a.agentName}</span>
+                        <span className="text-foreground-muted">
+                          {a.agentCode ? ` · ${a.agentCode}` : ""} · {a.email}
+                        </span>
+                      </li>
+                    ))}
+                    {(data.notSubmittedCount ?? 0) >
+                    (data.notSubmitted?.length ?? 0) ? (
+                      <li className="text-xs text-foreground-muted">
+                        Showing first {data.notSubmitted!.length} of{" "}
+                        {data.notSubmittedCount}
+                      </li>
+                    ) : null}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+          ) : null}
 
           <Card>
             <CardHeader>

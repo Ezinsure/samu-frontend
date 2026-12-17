@@ -73,10 +73,14 @@ export default function IremboEvaluationsPage() {
       />
 
       {overview ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <Stat label="Open" value={String(overview.openCampaigns)} />
           <Stat label="Closed" value={String(overview.closedCampaigns)} />
           <Stat label="Submissions" value={String(overview.totalSubmissions)} />
+          <Stat
+            label="Certified agents"
+            value={String(overview.expectedCertifiedAgents ?? "—")}
+          />
           <Stat
             label="Avg score"
             value={
@@ -121,6 +125,12 @@ export default function IremboEvaluationsPage() {
                   <p className="text-xs text-foreground-muted">
                     {row.submissionCount ?? 0} submission
                     {(row.submissionCount ?? 0) === 1 ? "" : "s"}
+                    {row.averagePercent != null
+                      ? ` · avg ${row.averagePercent}%`
+                      : ""}
+                    {row.completionRate != null
+                      ? ` · ${row.completionRate}% of certified agents`
+                      : ""}
                     {row.publishedAt
                       ? ` · published ${new Date(row.publishedAt).toLocaleDateString()}`
                       : " · draft"}
