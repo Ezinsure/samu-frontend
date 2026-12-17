@@ -19,6 +19,7 @@ import {
   VisitFraudCard,
 } from "@/features/visits/visit-evidence-cards";
 import { getVisitDetail } from "@/lib/api";
+import { useAuth } from "@/lib/auth/auth-context";
 import { useUserData } from "@/lib/hooks/use-user-data";
 import {
   confirmationLabel,
@@ -29,6 +30,8 @@ import {
 
 export default function VisitDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
+  const isIrembo = user?.role === "IREMBO_PARTNER";
   const state = useUserData(() => getVisitDetail(id), `visit:${id}`);
 
   return (
@@ -47,10 +50,12 @@ export default function VisitDetailPage() {
             description={`${detail.purpose === "Agent Visit" ? "Field visit" : detail.purpose} · ${format(new Date(detail.startedAt), "dd MMM yyyy HH:mm")} · ${detail.durationMinutes} min`}
             actions={
               <div className="flex flex-wrap gap-2">
-                <StatusBadge
-                  label={validationLabel(detail.validation)}
-                  tone={validationTone(detail.validation)}
-                />
+                {!isIrembo ? (
+                  <StatusBadge
+                    label={validationLabel(detail.validation)}
+                    tone={validationTone(detail.validation)}
+                  />
+                ) : null}
                 <StatusBadge
                   label={confirmationLabel(detail.confirmationStatus)}
                   tone={confirmationTone(detail.confirmationStatus)}
@@ -62,7 +67,7 @@ export default function VisitDetailPage() {
           <div className="grid gap-4 lg:grid-cols-3">
             <VisitSummaryCard detail={detail} />
             <div className="space-y-4">
-              <VisitGpsCard detail={detail} />
+              {!isIrembo ? <VisitGpsCard detail={detail} /> : null}
               <VisitSmsCard detail={detail} />
             </div>
           </div>
@@ -72,7 +77,7 @@ export default function VisitDetailPage() {
             <VisitChecklistCard detail={detail} />
           </div>
 
-          <VisitFraudCard detail={detail} />
+          {!isIrembo ? <VisitFraudCard detail={detail} /> : null}
         </div>
       )}
     </RecordGate>
