@@ -71,10 +71,12 @@ function EvaluationsPanel({
   evaluations,
   clientsRegistered,
   examScore,
+  hideClients = false,
 }: {
   evaluations: AgentPerformance["evaluations"];
   clientsRegistered: number;
   examScore: number | null;
+  hideClients?: boolean;
 }) {
   const columns: DataTableColumn<EvalItem>[] = [
     {
@@ -114,7 +116,9 @@ function EvaluationsPanel({
           context={`${evaluations.submitted} submission${evaluations.submitted === 1 ? "" : "s"}`}
           icon={Award}
         />
-        <KpiCard title="Clients registered" value={clientsRegistered} />
+        {hideClients ? null : (
+          <KpiCard title="Clients registered" value={clientsRegistered} />
+        )}
         <KpiCard
           title="Exam score"
           value={examScore == null ? "—" : examScore}
@@ -162,9 +166,11 @@ function EvaluationsPanel({
 export function AgentPerformancePanels({
   agentId,
   tab,
+  hideClients = false,
 }: {
   agentId: string;
   tab: "performance" | "training" | "evaluations";
+  hideClients?: boolean;
 }) {
   const state = useAsyncData(
     () => getAgentPerformance(agentId),
@@ -205,6 +211,7 @@ export function AgentPerformancePanels({
       evaluations={data.evaluations}
       clientsRegistered={data.clientsRegistered}
       examScore={data.examScore}
+      hideClients={hideClients}
     />
   );
 }

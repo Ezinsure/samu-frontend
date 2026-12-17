@@ -67,6 +67,10 @@ export function IremboPerformanceReport({
   viewer?: SessionUser | null;
 }) {
   const isTc = viewer?.role === "TERRITORY_COORDINATOR";
+  const isIrembo = viewer?.role === "IREMBO_PARTNER";
+  const sortOptions = isIrembo
+    ? SORT_OPTIONS.filter((o) => o.value !== "clients")
+    : SORT_OPTIONS;
   const [search, setSearch] = useState("");
   const [province, setProvince] = useState(ALL_VALUE);
   const [district, setDistrict] = useState(ALL_VALUE);
@@ -208,12 +212,16 @@ export function IremboPerformanceReport({
       align: "right",
       cell: (row) => pct(row.evaluationAveragePercent),
     },
-    {
-      id: "clients",
-      header: "Clients",
-      align: "right",
-      cell: (row) => row.clientsRegistered,
-    },
+    ...(isIrembo
+      ? []
+      : [
+          {
+            id: "clients",
+            header: "Clients",
+            align: "right" as const,
+            cell: (row: AgentPerformanceRow) => row.clientsRegistered,
+          },
+        ]),
   ];
 
   const summary = reportState.data?.summary;
@@ -300,7 +308,7 @@ export function IremboPerformanceReport({
                   <SelectValue placeholder="Sort by" />
                 </SelectTrigger>
                 <SelectContent>
-                  {SORT_OPTIONS.map((option) => (
+                  {sortOptions.map((option) => (
                     <SelectItem key={option.value} value={option.value}>
                       {option.label}
                     </SelectItem>
@@ -388,7 +396,11 @@ export function IremboPerformanceReport({
             <KpiCard
               title="Evaluation avg"
               value={pct(summary.averageEvaluationPercent)}
-              context={`${summary.totalClients} clients registered`}
+              context={
+                isIrembo
+                  ? "Lifetime evaluation average"
+                  : `${summary.totalClients} clients registered`
+              }
               icon={Percent}
             />
           </div>
