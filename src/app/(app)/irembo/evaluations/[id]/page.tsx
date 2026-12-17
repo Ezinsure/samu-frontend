@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ErrorState } from "@/components/shared/error-state";
@@ -11,8 +11,11 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { EvaluationEditorDialog } from "@/features/evaluations/evaluation-editor-dialog";
 import {
   closeEvaluation,
+  downloadEvaluationResultsCsv,
+  duplicateEvaluation,
   getEvaluationResults,
   publishEvaluation,
   type EvaluationResults,
@@ -32,6 +35,8 @@ export default function IremboEvaluationDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const router = useRouter();
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -79,6 +84,28 @@ export default function IremboEvaluationDetailPage() {
     void load();
   }
 
+  async function onDuplicate() {
+    setBusy(true);
+    const result = await duplicateEvaluation(id);
+    setBusy(false);
+    if (!result.ok) {
+      toast.error("Could not duplicate", { description: result.error });
+      return;
+    }
+    toast.success("Copied to a new draft");
+    router.push(`/irembo/evaluations/${result.data.id}`);
+  }
+
+  async function onExport() {
+    try {
+      await downloadEvaluationResultsCsv(id);
+    } catch (err) {
+      toast.error("Export failed", {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    }
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -92,6 +119,38 @@ export default function IremboEvaluationDetailPage() {
             <Button asChild size="sm" variant="secondary">
               <Link href="/irembo/evaluations">Back</Link>
             </Button>
+            {campaign?.status === "draft" ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => setEditOpen(true)}
+              >
+                Edit questions
+              </Button>
+            ) : null}
+            {campaign ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => void onDuplicate()}
+              >
+                Duplicate
+              </Button>
+            ) : null}
+            {data && data.participants.length > 0 ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => void onExport()}
+              >
+                Export CSV
+              </Button>
+            ) : null}
             {campaign?.status === "draft" ? (
               <Button
                 type="button"
@@ -177,18 +236,58 @@ export default function IremboEvaluationDetailPage() {
             <CardHeader>
               <CardTitle className="text-base">Questions</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-2 text-sm">
-              {data.questions.map((q, i) => (
-                <div key={q.id} className="border-b border-border pb-2 last:border-0">
-                  <p className="font-medium">
-                    {i + 1}. {q.label}
-                  </p>
-                  <p className="text-xs text-foreground-muted">
-                    {q.type}
-                    {q.correctOption ? ` · correct: ${q.correctOption}` : ""}
-                  </p>
-                </div>
-              ))}
+            <CardContent className="space-y-3 text-sm">
+              {data.questions.map((q, i) => {
+                const key = new Set(
+                  q.correctOptions?.length
+                    ? q.correctOptions
+                    : q.correctOption
+                      ? [q.correctOption]
+                      : [],
+                );
+                return (
+                  <div
+                    key={q.id}
+                    className="space-y-1.5 border-b border-border pb-3 last:border-0"
+                  >
+                    <p className="font-medium">
+                      {i + 1}. {q.label}
+                    </p>
+                    <p className="text-xs text-foreground-muted">
+                      {q.tabTitle} · {q.type.replace("_", " ")}
+                      {q.graded
+                        ? ` · ${q.points} pt${q.points === 1 ? "" : "s"}`
+                        : " · not graded"}
+                      {q.correctRate != null
+                        ? ` · ${q.correctRate}% correct (${q.correctCount}/${data.participants.length})`
+                        : ""}
+                    </p>
+                    {q.type === "yes_no" && q.correctOption ? (
+                      <p className="text-xs text-success">
+                        Correct:{" "}
+                        {q.correctOption.toLowerCase() === "yes" ? "Yes" : "No"}
+                      </p>
+                    ) : null}
+                    {q.options?.length ? (
+                      <ul className="space-y-1">
+                        {q.options.map((o) => (
+                          <li
+                            key={o}
+                            className={
+                              key.has(o)
+                                ? "whitespace-pre-wrap break-words text-success"
+                                : "whitespace-pre-wrap break-words text-foreground-secondary"
+                            }
+                          >
+                            {key.has(o) ? "✓ " : "• "}
+                            {o}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                );
+              })}
             </CardContent>
           </Card>
 
@@ -215,7 +314,10 @@ export default function IremboEvaluationDetailPage() {
                     </thead>
                     <tbody>
                       {data.participants.map((p) => (
-                        <tr key={p.id} className="border-b border-border last:border-0">
+                        <tr
+                          key={p.id}
+                          className="border-b border-border last:border-0"
+                        >
                           <td className="py-2 pr-3">
                             <div className="font-medium">{p.agentName}</div>
                             <div className="text-xs text-foreground-muted">
@@ -226,7 +328,9 @@ export default function IremboEvaluationDetailPage() {
                           <td className="py-2 pr-3 tabular-nums">
                             {p.scoreCorrect}/{p.scoreTotal}
                           </td>
-                          <td className="py-2 pr-3 tabular-nums">{p.percent}%</td>
+                          <td className="py-2 pr-3 tabular-nums">
+                            {p.percent}%
+                          </td>
                           <td className="py-2 pr-3 text-foreground-muted">
                             {new Date(p.submittedAt).toLocaleString()}
                           </td>
@@ -254,6 +358,15 @@ export default function IremboEvaluationDetailPage() {
           </Card>
         </>
       )}
+
+      {campaign ? (
+        <EvaluationEditorDialog
+          open={editOpen}
+          onOpenChange={setEditOpen}
+          campaign={campaign}
+          onSaved={() => void load()}
+        />
+      ) : null}
     </div>
   );
 }

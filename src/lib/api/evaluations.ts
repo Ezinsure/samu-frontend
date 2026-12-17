@@ -1,4 +1,4 @@
-import { apiRequest } from "@/lib/http/client";
+import { API_BASE_URL, apiRequest } from "@/lib/http/client";
 import { runMutation, type MutationResult } from "@/lib/http/mutation";
 import type { FormTab } from "@/lib/api/form-templates";
 
@@ -65,7 +65,15 @@ export interface EvaluationResults {
     tabTitle: string;
     type: string;
     label: string;
+    options?: string[];
     correctOption?: string;
+    correctOptions?: string[];
+    points: number;
+    /** True when the question has an answer key. */
+    graded: boolean;
+    correctCount?: number;
+    /** % of participants who answered this question correctly. */
+    correctRate?: number;
   }>;
   participants: Array<{
     id: string;
@@ -117,6 +125,49 @@ export function createEvaluation(input: {
       body: input,
     }),
   );
+}
+
+/** Edit a draft evaluation (questions can no longer change once published). */
+export function updateEvaluation(
+  id: string,
+  input: {
+    title?: string;
+    description?: string | null;
+    externalLink?: string | null;
+    tabs?: FormTab[];
+  },
+): Promise<MutationResult<EvaluationCampaign>> {
+  return runMutation(() =>
+    apiRequest<EvaluationCampaign>(`/evaluations/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: input,
+    }),
+  );
+}
+
+/** Copy an evaluation (with its questions) into a new draft. */
+export function duplicateEvaluation(
+  id: string,
+): Promise<MutationResult<EvaluationCampaign>> {
+  return runMutation(() =>
+    apiRequest<EvaluationCampaign>(
+      `/evaluations/${encodeURIComponent(id)}/duplicate`,
+      { method: "POST" },
+    ),
+  );
+}
+
+export async function downloadEvaluationResultsCsv(id: string): Promise<void> {
+  const url = `${API_BASE_URL}/api/v1/evaluations/${encodeURIComponent(id)}/results.csv`;
+  const res = await fetch(url, { credentials: "include" });
+  if (!res.ok) throw new Error(`Export failed (${res.status})`);
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = objectUrl;
+  a.download = `evaluation-${id}-results.csv`;
+  a.click();
+  URL.revokeObjectURL(objectUrl);
 }
 
 export function publishEvaluation(

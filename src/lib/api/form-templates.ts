@@ -21,6 +21,10 @@ export interface FormQuestion {
   sortOrder: number;
   /** Present on Irembo/Admin views for evaluation grading keys. */
   correctOption?: string;
+  /** Several correct answers for multi-answer questions (exact match). */
+  correctOptions?: string[];
+  /** Weight of this question in the evaluation score (default 1). */
+  points?: number;
 }
 
 export interface FormTab {
