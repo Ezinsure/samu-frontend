@@ -513,9 +513,9 @@ export function getNavGroupsForRole(role: AppRole): NavGroup[] {
     items: filterItems(group.items, effectiveRole),
   })).filter((group) => group.items.length > 0);
 
-  // Admin (and admin-equivalent roles): keep available pages in their sections
-  // and gather everything locked into a dedicated Coming soon section.
-  if (effectiveRole !== "ADMIN") {
+  // Admin (and Ops/MD via effectiveRole) and TCs: keep available pages in their
+  // sections and move locked items into a dedicated Coming soon section.
+  if (effectiveRole !== "ADMIN" && role !== "TERRITORY_COORDINATOR") {
     return visibleGroups;
   }
 
