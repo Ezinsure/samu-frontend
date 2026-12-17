@@ -67,9 +67,28 @@ export function VisitSummaryCard({ detail }: { detail: VisitDetail }) {
         <Field label="Outcome">
           <p>{detail.outcome}</p>
         </Field>
-        {detail.challenges ? (
+        {detail.challenges
+          ?.split("\n")
+          .filter(
+            (line) =>
+              line.trim() &&
+              !line.trim().startsWith("Agent dispute:") &&
+              !line.trim().startsWith("Agent comment:"),
+          )
+          .join("\n")
+          .trim() ? (
           <Field label="Challenges">
-            <p>{detail.challenges}</p>
+            <p className="whitespace-pre-wrap">
+              {detail.challenges
+                .split("\n")
+                .filter(
+                  (line) =>
+                    line.trim() &&
+                    !line.trim().startsWith("Agent dispute:") &&
+                    !line.trim().startsWith("Agent comment:"),
+                )
+                .join("\n")}
+            </p>
           </Field>
         ) : null}
         {detail.supportNeeded ? (
@@ -180,6 +199,44 @@ export function VisitSmsCard({
           label={confirmationLabel(detail.confirmationStatus)}
           tone={confirmationTone(detail.confirmationStatus)}
         />
+        {(detail.agentNotes && detail.agentNotes.length > 0) ||
+        detail.challenges
+          ?.split("\n")
+          .some(
+            (line) =>
+              line.trim().startsWith("Agent dispute:") ||
+              line.trim().startsWith("Agent comment:"),
+          ) ? (
+          <div className="rounded-[var(--radius-md)] border border-primary-200 bg-primary-50/70 px-3 py-3 dark:border-primary-900/50 dark:bg-primary-950/30">
+            <p className="text-xs font-semibold uppercase tracking-wide text-primary-800 dark:text-primary-200">
+              Agent comment
+            </p>
+            <div className="mt-2 space-y-2 text-sm whitespace-pre-wrap text-foreground">
+              {(detail.agentNotes && detail.agentNotes.length > 0
+                ? detail.agentNotes
+                : (detail.challenges ?? "")
+                    .split("\n")
+                    .map((l) => l.trim())
+                    .filter(
+                      (l) =>
+                        l.startsWith("Agent dispute:") ||
+                        l.startsWith("Agent comment:"),
+                    )
+              ).map((line) => (
+                <p key={line}>
+                  {line
+                    .replace(/^Agent dispute:\s*/i, "")
+                    .replace(/^Agent comment:\s*/i, "")}
+                </p>
+              ))}
+            </div>
+          </div>
+        ) : detail.confirmationStatus === "confirmed" ||
+          detail.confirmationStatus === "disputed" ? (
+          <p className="text-xs text-foreground-muted">
+            No written comment from the agent on this response.
+          </p>
+        ) : null}
         <p className="text-xs text-foreground-secondary">
           The agent gets a signed email link to confirm or dispute without
           signing in. They can also respond in the agent portal. Status updates

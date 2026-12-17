@@ -337,6 +337,8 @@ export interface Visit {
   confirmationStatus: SmsConfirmationStatus;
   photoCount: number;
   challenges?: string;
+  /** Agent confirm/dispute comments (from confirmation flow). */
+  agentNotes?: string[];
   supportNeeded?: string;
   flaggedReason?: string;
   /** Snapshot of readiness checklist at visit time */
