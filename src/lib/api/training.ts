@@ -84,6 +84,7 @@ export function getTrainingSession(id: string): Promise<TrainingSessionDetail> {
 export function createTrainingSession(input: {
   title: string;
   sessionDate: string;
+  emailAgents?: boolean;
 }): Promise<MutationResult<TrainingSession>> {
   return runMutation(() =>
     apiRequest<TrainingSession>("/training/sessions", {

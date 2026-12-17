@@ -17,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -51,6 +52,7 @@ export default function TrainingPage() {
   const [creating, setCreating] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newDate, setNewDate] = useState(today());
+  const [emailAgents, setEmailAgents] = useState(true);
 
   const [uploadTitle, setUploadTitle] = useState("");
   const [uploadDate, setUploadDate] = useState(today());
@@ -81,14 +83,20 @@ export default function TrainingPage() {
     const result = await createTrainingSession({
       title: newTitle,
       sessionDate: newDate,
+      emailAgents,
     });
     setCreating(false);
     if (!result.ok) {
       toast.error("Could not create session", { description: result.error });
       return;
     }
-    toast.success("Session created");
+    toast.success(
+      emailAgents
+        ? "Session created — invite emails queued"
+        : "Session created",
+    );
     setNewTitle("");
+    setEmailAgents(true);
     setCreateOpen(false);
     if (result.data.attendanceToken) {
       try {
@@ -358,6 +366,21 @@ export default function TrainingPage() {
                 required
               />
             </div>
+            <label className="flex items-start gap-2 text-sm">
+              <Checkbox
+                checked={emailAgents}
+                onCheckedChange={(v) => setEmailAgents(v === true)}
+                className="mt-0.5"
+              />
+              <span>
+                Email agents with the attendance link
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  {isTc
+                    ? "Sends to certified agents assigned to you who have an email."
+                    : "Sends to certified agents with an email on file."}
+                </span>
+              </span>
+            </label>
             <DialogFooter>
               <Button
                 type="button"
