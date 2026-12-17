@@ -33,9 +33,11 @@ import {
   listBroadcasts,
   previewBroadcast,
   resolveBroadcastAudience,
+  uploadBroadcastAttachment,
   type AudienceFilter,
   type AudiencePresetKey,
   type AudienceResolveResult,
+  type BroadcastAttachment,
   type BroadcastCampaign,
   type BroadcastDelivery,
   type BroadcastEmailTemplate,
@@ -48,6 +50,20 @@ import { cn } from "@/lib/utils";
 
 const HISTORY_PAGE_SIZE = 15;
 const DELIVERY_PAGE_SIZE = 20;
+const MAX_BROADCAST_ATTACHMENTS = 5;
+const MAX_BROADCAST_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const ALLOWED_BROADCAST_ATTACHMENT_TYPES = new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+
+function formatAttachmentSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 const selectClass =
   "h-10 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary-600";
@@ -173,6 +189,8 @@ export default function BroadcastsPage() {
   const [userSearch, setUserSearch] = useState("");
   const [maxPercent, setMaxPercent] = useState(50);
   const [minPercent, setMinPercent] = useState(80);
+  const [attachments, setAttachments] = useState<BroadcastAttachment[]>([]);
+  const [attachmentUploading, setAttachmentUploading] = useState(false);
 
   const [audience, setAudience] = useState<AudienceResolveResult | null>(null);
   const [audienceLoading, setAudienceLoading] = useState(false);
@@ -504,6 +522,50 @@ export default function BroadcastsPage() {
     setSendConfirmOpen(true);
   }
 
+  async function onAddAttachments(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    const remaining = MAX_BROADCAST_ATTACHMENTS - attachments.length;
+    if (remaining <= 0) {
+      toast.error(`At most ${MAX_BROADCAST_ATTACHMENTS} attachments allowed`);
+      return;
+    }
+    const selected = Array.from(files).slice(0, remaining);
+    setAttachmentUploading(true);
+    try {
+      for (const file of selected) {
+        if (
+          file.type &&
+          !ALLOWED_BROADCAST_ATTACHMENT_TYPES.has(file.type)
+        ) {
+          toast.error(`${file.name}: only PDF or images (JPEG, PNG, WebP)`);
+          continue;
+        }
+        if (file.size <= 0 || file.size > MAX_BROADCAST_ATTACHMENT_BYTES) {
+          toast.error(`${file.name}: each file must be under 10 MB`);
+          continue;
+        }
+        const result = await uploadBroadcastAttachment(file);
+        if (!result.ok) {
+          toast.error(`Could not upload ${file.name}`, {
+            description: result.error,
+          });
+          continue;
+        }
+        setAttachments((prev) =>
+          prev.length >= MAX_BROADCAST_ATTACHMENTS
+            ? prev
+            : [...prev, result.data],
+        );
+      }
+    } finally {
+      setAttachmentUploading(false);
+    }
+  }
+
+  function removeAttachment(id: string) {
+    setAttachments((prev) => prev.filter((a) => a.id !== id));
+  }
+
   async function confirmSend() {
     setBusy(true);
     const result = await createBroadcast({
@@ -512,6 +574,7 @@ export default function BroadcastsPage() {
       bodyTemplate: bodyTemplate.trim(),
       templateKey,
       audienceFilter,
+      attachmentIds: attachments.map((a) => a.id),
       previewUserId,
       sendNow: true,
     });
@@ -521,6 +584,7 @@ export default function BroadcastsPage() {
       return;
     }
     setSendConfirmOpen(false);
+    setAttachments([]);
     toast.success(
       `Campaign queued for ${result.data.totalRecipients} recipient${result.data.totalRecipients === 1 ? "" : "s"}`,
     );
@@ -1104,18 +1168,78 @@ export default function BroadcastsPage() {
                     </p>
                   </div>
 
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Label htmlFor="broadcast-attachments">Attachments</Label>
+                      <span className="text-xs text-muted-foreground">
+                        {attachments.length}/{MAX_BROADCAST_ATTACHMENTS} · PDF
+                        or images, max 10 MB each
+                      </span>
+                    </div>
+                    <Input
+                      id="broadcast-attachments"
+                      type="file"
+                      accept=".pdf,image/jpeg,image/png,image/webp"
+                      multiple
+                      disabled={
+                        attachmentUploading ||
+                        busy ||
+                        attachments.length >= MAX_BROADCAST_ATTACHMENTS
+                      }
+                      onChange={(e) => {
+                        void onAddAttachments(e.target.files);
+                        e.target.value = "";
+                      }}
+                    />
+                    {attachmentUploading ? (
+                      <p className="text-xs text-muted-foreground">
+                        Uploading…
+                      </p>
+                    ) : null}
+                    {attachments.length > 0 ? (
+                      <ul className="space-y-1.5">
+                        {attachments.map((a) => (
+                          <li
+                            key={a.id}
+                            className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted/20 px-2.5 py-1.5 text-sm"
+                          >
+                            <span className="min-w-0 truncate">
+                              {a.fileName}
+                              <span className="ml-2 text-xs text-muted-foreground">
+                                {formatAttachmentSize(a.sizeBytes)}
+                              </span>
+                            </span>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              disabled={busy}
+                              onClick={() => removeAttachment(a.id)}
+                            >
+                              Remove
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+
                   <div className="flex flex-wrap gap-2 border-t border-border pt-4">
                     <Button
                       type="button"
                       variant="secondary"
-                      disabled={busy}
+                      disabled={busy || attachmentUploading}
                       onClick={() => void onPreview()}
                     >
                       Preview email
                     </Button>
                     <Button
                       type="button"
-                      disabled={busy || (audience?.count ?? 0) === 0}
+                      disabled={
+                        busy ||
+                        attachmentUploading ||
+                        (audience?.count ?? 0) === 0
+                      }
                       onClick={() => onSend()}
                     >
                       {`Send to ${audience?.count ?? 0} recipient${(audience?.count ?? 0) === 1 ? "" : "s"}`}
@@ -1308,6 +1432,24 @@ export default function BroadcastsPage() {
                   </div>
                 </details>
 
+                {(detailCampaign.attachments?.length ?? 0) > 0 ? (
+                  <div className="rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                      Attachments
+                    </p>
+                    <ul className="mt-1 space-y-0.5">
+                      {detailCampaign.attachments!.map((a) => (
+                        <li key={a.id}>
+                          {a.fileName}{" "}
+                          <span className="text-xs text-muted-foreground">
+                            ({formatAttachmentSize(a.sizeBytes)})
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+
                 <div className="flex justify-end">
                   <Button
                     type="button"
@@ -1434,6 +1576,16 @@ export default function BroadcastsPage() {
               </p>
               <p className="mt-1 font-medium leading-snug">{subject.trim()}</p>
             </div>
+            {attachments.length > 0 ? (
+              <div className="rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                  Attachments
+                </p>
+                <p className="mt-1">
+                  {attachments.map((a) => a.fileName).join(", ")}
+                </p>
+              </div>
+            ) : null}
           </div>
           <DialogFooter>
             <Button
