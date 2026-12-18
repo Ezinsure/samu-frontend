@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { PermissionDenied } from "@/components/shared/permission-denied";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EvaluationEditorDialog } from "@/features/evaluations/evaluation-editor-dialog";
 import {
@@ -17,6 +18,7 @@ import {
   type EvaluationOverview,
 } from "@/lib/api/evaluations";
 import { useAuth } from "@/lib/auth/auth-context";
+import { cn } from "@/lib/utils";
 
 export default function IremboEvaluationsPage() {
   const { user } = useAuth();
@@ -111,17 +113,34 @@ export default function IremboEvaluationsPage() {
       ) : (
         <div className="space-y-3">
           {rows.map((row) => (
-            <Card key={row.id}>
-              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-2">
-                <div>
-                  <CardTitle className="text-base">
-                    <Link
-                      href={`/irembo/evaluations/${row.id}`}
-                      className="hover:underline"
-                    >
+            <Link
+              key={row.id}
+              href={`/irembo/evaluations/${row.id}`}
+              className={cn(
+                "group block rounded-[var(--radius-lg)] border border-border bg-surface",
+                "shadow-[var(--samu-shadow-card)] transition",
+                "hover:border-primary-600/50 hover:bg-muted/30 focus-visible:outline-none",
+                "focus-visible:ring-2 focus-visible:ring-primary-600",
+              )}
+            >
+              <div className="flex items-start justify-between gap-3 px-5 py-4">
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-base font-semibold text-foreground group-hover:text-primary-700 dark:group-hover:text-primary-300">
                       {row.title}
-                    </Link>
-                  </CardTitle>
+                    </p>
+                    <StatusBadge
+                      label={row.status}
+                      tone={
+                        row.status === "open"
+                          ? "success"
+                          : row.status === "closed"
+                            ? "neutral"
+                            : "warning"
+                      }
+                      showIcon={false}
+                    />
+                  </div>
                   <p className="text-xs text-foreground-muted">
                     {row.submissionCount ?? 0} submission
                     {(row.submissionCount ?? 0) === 1 ? "" : "s"}
@@ -135,25 +154,21 @@ export default function IremboEvaluationsPage() {
                       ? ` · published ${new Date(row.publishedAt).toLocaleDateString()}`
                       : " · draft"}
                   </p>
+                  {row.description ? (
+                    <p className="line-clamp-2 text-sm text-foreground-secondary">
+                      {row.description}
+                    </p>
+                  ) : null}
+                  <p className="pt-1 text-xs font-medium text-primary-700 opacity-0 transition group-hover:opacity-100 dark:text-primary-300">
+                    Open evaluation
+                  </p>
                 </div>
-                <StatusBadge
-                  label={row.status}
-                  tone={
-                    row.status === "open"
-                      ? "success"
-                      : row.status === "closed"
-                        ? "neutral"
-                        : "warning"
-                  }
-                  showIcon={false}
+                <ChevronRight
+                  className="mt-1 h-5 w-5 shrink-0 text-foreground-muted transition group-hover:translate-x-0.5 group-hover:text-primary-700 dark:group-hover:text-primary-300"
+                  aria-hidden
                 />
-              </CardHeader>
-              {row.description ? (
-                <CardContent className="pt-0 text-sm text-foreground-secondary">
-                  {row.description}
-                </CardContent>
-              ) : null}
-            </Card>
+              </div>
+            </Link>
           ))}
           {total > pageSize ? (
             <div className="flex items-center justify-between gap-3 pt-2">
@@ -197,12 +212,12 @@ export default function IremboEvaluationsPage() {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <Card>
-      <CardContent className="flex min-h-[104px] flex-col justify-between gap-3 px-5 py-5">
-        <p className="text-xs font-medium uppercase tracking-wide text-foreground-muted">
+    <Card className="border-border/80 shadow-[var(--samu-shadow-card)]">
+      <CardContent className="flex min-h-[112px] flex-col justify-between gap-4 px-5 py-5">
+        <p className="px-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-foreground-muted">
           {label}
         </p>
-        <p className="text-3xl font-semibold tabular-nums tracking-tight">
+        <p className="px-0.5 text-3xl font-semibold tabular-nums tracking-tight text-foreground">
           {value}
         </p>
       </CardContent>

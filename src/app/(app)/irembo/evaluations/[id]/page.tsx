@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
@@ -219,64 +219,45 @@ export default function IremboEvaluationDetailPage() {
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Card>
-              <CardContent className="flex min-h-[96px] flex-col justify-between gap-2 px-4 py-4">
-                <p className="text-xs font-medium uppercase tracking-wide text-foreground-muted">
-                  Status
-                </p>
-                <StatusBadge
-                  label={campaign.status}
-                  tone={
-                    campaign.status === "open"
-                      ? "success"
-                      : campaign.status === "closed"
-                        ? "neutral"
-                        : "warning"
-                  }
-                  showIcon={false}
-                />
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="flex min-h-[96px] flex-col justify-between gap-2 px-4 py-4">
-                <p className="text-xs font-medium uppercase tracking-wide text-foreground-muted">
-                  Submitted
-                </p>
-                <p className="text-3xl font-semibold tabular-nums">
-                  {data.meta.total}
-                  {data.expectedAgents != null ? (
-                    <span className="text-base font-normal text-foreground-muted">
-                      {" "}
-                      / {data.expectedAgents}
-                    </span>
-                  ) : null}
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="flex min-h-[96px] flex-col justify-between gap-2 px-4 py-4">
-                <p className="text-xs font-medium uppercase tracking-wide text-foreground-muted">
-                  Avg score
-                </p>
-                <p className="text-3xl font-semibold tabular-nums">
-                  {campaign.averagePercent != null
-                    ? `${campaign.averagePercent}%`
-                    : "—"}
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="flex min-h-[96px] flex-col justify-between gap-2 px-4 py-4">
-                <p className="text-xs font-medium uppercase tracking-wide text-foreground-muted">
-                  Completion
-                </p>
-                <p className="text-3xl font-semibold tabular-nums">
-                  {data.completionRate != null
-                    ? `${data.completionRate}%`
-                    : "—"}
-                </p>
-              </CardContent>
-            </Card>
+            <KpiCard label="Status">
+              <StatusBadge
+                label={campaign.status}
+                tone={
+                  campaign.status === "open"
+                    ? "success"
+                    : campaign.status === "closed"
+                      ? "neutral"
+                      : "warning"
+                }
+                showIcon={false}
+                className="self-start"
+              />
+            </KpiCard>
+            <KpiCard label="Submitted">
+              <p className="text-3xl font-semibold tabular-nums tracking-tight">
+                {data.meta.total}
+                {data.expectedAgents != null ? (
+                  <span className="text-base font-normal text-foreground-muted">
+                    {" "}
+                    / {data.expectedAgents}
+                  </span>
+                ) : null}
+              </p>
+            </KpiCard>
+            <KpiCard label="Avg score">
+              <p className="text-3xl font-semibold tabular-nums tracking-tight">
+                {campaign.averagePercent != null
+                  ? `${campaign.averagePercent}%`
+                  : "—"}
+              </p>
+            </KpiCard>
+            <KpiCard label="Completion">
+              <p className="text-3xl font-semibold tabular-nums tracking-tight">
+                {data.completionRate != null
+                  ? `${data.completionRate}%`
+                  : "—"}
+              </p>
+            </KpiCard>
           </div>
 
           {data.gradeDistribution && data.meta.total > 0 ? (
@@ -517,5 +498,24 @@ export default function IremboEvaluationDetailPage() {
         />
       ) : null}
     </div>
+  );
+}
+
+function KpiCard({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <Card className="border-border/80 shadow-[var(--samu-shadow-card)]">
+      <CardContent className="flex min-h-[112px] flex-col items-start justify-between gap-4 px-5 py-5">
+        <p className="px-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-foreground-muted">
+          {label}
+        </p>
+        <div className="w-fit max-w-full px-0.5">{children}</div>
+      </CardContent>
+    </Card>
   );
 }
