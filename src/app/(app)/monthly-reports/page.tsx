@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { useMemo } from "react";
+import { useSearchParams } from "next/navigation";
 import { FilterBar } from "@/components/shared/filter-bar";
 import {
   FilterSelect,
@@ -26,13 +27,14 @@ const PAGE_SIZE = 10;
 
 export default function MonthlyReportsPage() {
   const { user } = useAuth();
+  const searchParams = useSearchParams();
   const isTc = user?.role === "TERRITORY_COORDINATOR";
 
   const { filters, applied, key, setFilters, setPage } = useListFilters({
     search: "",
     status: "all",
     period: "all",
-    tcUserId: "all",
+    tcUserId: searchParams.get("tcUserId") || "all",
   });
 
   const options = useUserData(() => getReportFilterOptions(), "report-options");

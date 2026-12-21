@@ -6,7 +6,8 @@ export type AppRole =
   | "MD_VIEWER"
   | "TERRITORY_COORDINATOR"
   | "COMMUNITY_OPPORTUNITY_ASSOCIATE"
-  | "AGENT";
+  | "AGENT"
+  | "IREMBO_PARTNER";
 
 /** Roles shown when creating/editing users (MD soft-removed). */
 export const PRODUCT_USER_ROLES: AppRole[] = [
@@ -15,9 +16,10 @@ export const PRODUCT_USER_ROLES: AppRole[] = [
   "TERRITORY_COORDINATOR",
   "COMMUNITY_OPPORTUNITY_ASSOCIATE",
   "AGENT",
+  "IREMBO_PARTNER",
 ];
 
-/** Roles Operations Manager may assign (never ADMIN). */
+/** Roles Operations Manager may assign (never ADMIN / Irembo partner). */
 export const OPS_ASSIGNABLE_USER_ROLES: AppRole[] = [
   "OPERATIONS_MANAGER",
   "TERRITORY_COORDINATOR",
@@ -34,6 +36,7 @@ export type AgentStatus =
 export type ComplianceTone = "green" | "yellow" | "red";
 
 export type VisitPurpose =
+  | "Agent Visit"
   | "Ezinsure Support"
   | "Performance Review"
   | "Problem Solving"
@@ -111,6 +114,13 @@ export interface AgentServices {
   cleanCookingTools?: boolean;
   /** COAP: can support Starlink offering */
   starlinkReady?: boolean;
+}
+
+/** Interim visit branding checklist (jacket / badge / tariff). */
+export interface VisitBrandingChecklist {
+  jacket: boolean;
+  badge: boolean;
+  tariff: boolean;
 }
 
 /** COAP programme service lines */
@@ -267,7 +277,16 @@ export interface Agent {
   phone: string;
   email?: string;
   nidMasked: string;
+  /** Present when the API allows the viewer to see the full NID. */
+  nidNumber?: string;
+  /**
+   * When the API allows full NID: false means only a historical mask exists
+   * and the number must be re-entered to store encrypted ciphertext.
+   */
+  nidFullAvailable?: boolean;
   nidVerified: boolean;
+  /** Only sent to Admin/Ops: whether the agent already has a portal login. */
+  hasPortalAccount?: boolean;
   status: AgentStatus;
   networkRole?: "Agent candidate" | "Irembo agent";
   lifecycleLabel?: string;
@@ -318,10 +337,20 @@ export interface Visit {
   confirmationStatus: SmsConfirmationStatus;
   photoCount: number;
   challenges?: string;
+  /** Agent confirm/dispute comments (from confirmation flow). */
+  agentNotes?: string[];
   supportNeeded?: string;
   flaggedReason?: string;
   /** Snapshot of readiness checklist at visit time */
-  checklist?: AgentServices;
+  checklist?:
+    | VisitBrandingChecklist
+    | AgentServices
+    | {
+        kind: "form";
+        templateVersionId: string;
+        answers: Record<string, unknown>;
+        labels?: Record<string, string>;
+      };
   photos?: Array<{
     id: string;
     name: string;

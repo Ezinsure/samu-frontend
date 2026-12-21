@@ -66,6 +66,11 @@ interface AgentFormProps {
   hideTcSelect?: boolean;
   /** Require a TC selection before submit (Admin create). */
   requireTc?: boolean;
+  /**
+   * Admin “ready agent” create: status locked to Certified, email required,
+   * and the API provisions a linked portal login.
+   */
+  adminReadyHire?: boolean;
   onSubmit: (input: AgentInput) => void;
   onCancel: () => void;
 }
@@ -84,6 +89,7 @@ export function AgentForm({
   lockTcUserId,
   hideTcSelect = false,
   requireTc = true,
+  adminReadyHire = false,
   onSubmit,
   onCancel,
 }: AgentFormProps) {
@@ -143,7 +149,7 @@ export function AgentForm({
   const [building, setBuilding] = useState(initial?.building ?? "");
   const [code, setCode] = useState(initial?.code ?? "");
   const [status, setStatus] = useState<AgentStatus>(
-    initial?.status ?? "Candidate",
+    initial?.status ?? (adminReadyHire ? "Certified" : "Candidate"),
   );
   const [tcUserId, setTcUserId] = useState(
     lockTcUserId ?? initial?.tcUserId ?? coordinators[0]?.id ?? "",
@@ -167,6 +173,10 @@ export function AgentForm({
       toast.error("Enter 10 digits starting with 07");
       return;
     }
+    if (adminReadyHire && !email.trim()) {
+      toast.error("Email is required — it becomes their portal login");
+      return;
+    }
     if (emergencyPhone.trim() && !isValidRwandaMobile(emergencyPhone)) {
       toast.error(
         "Emergency phone: enter 10 digits starting with 07",
@@ -183,7 +193,7 @@ export function AgentForm({
       phone: normalizeRwandaMobile(phone),
       email: email.trim() || undefined,
       code: code.trim() || undefined,
-      status,
+      status: adminReadyHire ? "Certified" : status,
       nidNumber: nidDigits || undefined,
       age: Number(age) || undefined,
       gender,
@@ -262,21 +272,28 @@ export function AgentForm({
             </FormField>
           )}
           <FormField label="Status" required>
-            <Select
-              value={status}
-              onValueChange={(v) => setStatus(v as AgentStatus)}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {STATUSES.map((item) => (
-                  <SelectItem key={item} value={item}>
-                    {item}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {adminReadyHire && !initial ? (
+              <p className="rounded-md border border-border bg-muted px-3 py-2 text-sm text-foreground-secondary">
+                Certified — Admin creates a full network agent and sends a
+                portal invite to their email.
+              </p>
+            ) : (
+              <Select
+                value={status}
+                onValueChange={(v) => setStatus(v as AgentStatus)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {STATUSES.map((item) => (
+                    <SelectItem key={item} value={item}>
+                      {item}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </FormField>
           <FormField label="Agent code" htmlFor="code" className="sm:col-span-2">
             <Input
@@ -312,7 +329,7 @@ export function AgentForm({
               id="nid"
               value={nidNumber}
               onChange={(e) => setNidNumber(normalizeNidDigits(e.target.value))}
-              required={!initial}
+              required={!initial || initial.nidFullAvailable === false}
               {...nidInputProps()}
               placeholder={
                 initial
@@ -320,6 +337,17 @@ export function AgentForm({
                   : "16 digits"
               }
             />
+            {initial?.nidFullAvailable === false ? (
+              <p className="mt-1.5 text-xs text-amber-800 dark:text-amber-200">
+                Full NID cannot be recovered from the historical mask. Enter the
+                16-digit number to encrypt and store it going forward.
+              </p>
+            ) : initial?.nidNumber ? (
+              <p className="mt-1.5 text-xs text-foreground-muted">
+                Leave blank to keep the current NID. Enter a new number only to
+                replace it.
+              </p>
+            ) : null}
           </FormField>
           <FormField label="Age" htmlFor="age" required>
             <Input
@@ -351,13 +379,23 @@ export function AgentForm({
               {...rwandaPhoneInputProps()}
             />
           </FormField>
-          <FormField label="Email" htmlFor="email" required>
+          <FormField
+            label="Email"
+            htmlFor="email"
+            required={adminReadyHire}
+            showOptional={!adminReadyHire}
+            hint={
+              adminReadyHire
+                ? "Used for their linked agent portal login invite."
+                : null
+            }
+          >
             <Input
               id="email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              required
+              required={adminReadyHire}
             />
           </FormField>
           <FormField label="Education" required>

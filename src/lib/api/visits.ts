@@ -8,7 +8,6 @@ import {
 } from "@/lib/http/mutation";
 import type {
   Agent,
-  AgentServices,
   Coordinates,
   ListQuery,
   Paginated,
@@ -16,9 +15,19 @@ import type {
   SessionUser,
   SmsConfirmationStatus,
   Visit,
+  VisitBrandingChecklist,
   VisitPurpose,
   VisitValidation,
 } from "@/types";
+
+export type VisitFormChecklist = {
+  kind: "form";
+  templateVersionId: string;
+  answers: Record<string, string | string[] | boolean | number | null>;
+  labels?: Record<string, string>;
+};
+
+export type VisitChecklistPayload = VisitBrandingChecklist | VisitFormChecklist;
 
 export interface VisitQuery extends ListQuery {
   tcUserId?: string;
@@ -67,7 +76,8 @@ export interface UploadedVisitPhoto {
 
 export interface VisitCaptureInput {
   agentId: string;
-  purpose: VisitPurpose;
+  /** Optional — API defaults to "Agent Visit" when omitted. */
+  purpose?: VisitPurpose;
   startedAt: string;
   endedAt: string;
   /** The API recomputes distance vs the agent's registered location. */
@@ -76,7 +86,7 @@ export interface VisitCaptureInput {
   outcome: string;
   challenges?: string;
   supportNeeded?: string;
-  checklist: AgentServices;
+  checklist: VisitChecklistPayload;
   photos: UploadedVisitPhoto[];
   deviceInfo?: string;
   serviceLines?: ServiceLine[];
@@ -139,4 +149,70 @@ export function createVisit(
     });
     return data.visit;
   });
+}
+
+/** Visits for the signed-in agent portal account. */
+export function listMyVisits(): Promise<VisitListItem[]> {
+  return apiRequest<VisitListItem[]>("/visits/mine");
+}
+
+/** Agent confirms or disputes a pending visit. */
+export function respondToMyVisit(
+  id: string,
+  decision: "confirmed" | "disputed",
+  note?: string,
+): Promise<MutationResult<VisitListItem>> {
+  return runMutation(async () => {
+    const data = await apiRequest<{ visit: VisitListItem }>(
+      `/visits/${encodeURIComponent(id)}/confirm`,
+      { method: "POST", body: { decision, note: note?.trim() || undefined } },
+    );
+    return data.visit;
+  });
+}
+
+export interface VisitConfirmPreview {
+  visitId: string;
+  purpose: string;
+  visitedAt: string;
+  durationMinutes: number;
+  activities: string;
+  tcName: string;
+  agentName: string;
+  confirmationStatus: VisitListItem["confirmationStatus"];
+  canRespond: boolean;
+}
+
+/** Public signed-link preview (no login). */
+export function getVisitConfirmPreview(
+  token: string,
+): Promise<VisitConfirmPreview> {
+  return apiRequest<VisitConfirmPreview>(
+    `/public/visit-confirm/${encodeURIComponent(token)}`,
+  );
+}
+
+/** Public signed-link confirm/dispute (no login). */
+export function respondViaVisitConfirmLink(
+  token: string,
+  input: { decision: "confirmed" | "disputed"; note?: string },
+): Promise<MutationResult<VisitConfirmPreview>> {
+  return runMutation(() =>
+    apiRequest<VisitConfirmPreview>(
+      `/public/visit-confirm/${encodeURIComponent(token)}`,
+      { method: "POST", body: input },
+    ),
+  );
+}
+
+/** Staff: resend the signed confirmation email. */
+export function resendVisitConfirmation(id: string) {
+  return runMutation(() =>
+    apiRequest<{
+      outcome: "sent" | "logged" | "no_email" | "failed";
+      visit: VisitListItem;
+    }>(`/visits/${encodeURIComponent(id)}/resend-confirmation`, {
+      method: "POST",
+    }),
+  );
 }

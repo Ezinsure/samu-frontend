@@ -10,10 +10,13 @@ import {
   validationTone,
 } from "@/lib/visits/presentation";
 
-/** Table columns for the visits list; the coordinator column is hidden for TCs. */
-export function buildVisitColumns(
-  showCoordinator: boolean,
-): DataTableColumn<VisitListItem>[] {
+/** Table columns for the visits list; coordinator/GPS/validation hidden by role. */
+export function buildVisitColumns(options: {
+  showCoordinator: boolean;
+  /** Irembo partners see visit content without internal GPS/fraud columns. */
+  hideInternalSignals?: boolean;
+}): DataTableColumn<VisitListItem>[] {
+  const { showCoordinator, hideInternalSignals = false } = options;
   return [
     {
       id: "when",
@@ -51,29 +54,33 @@ export function buildVisitColumns(
     ...(showCoordinator
       ? [{ id: "tc", header: "Coordinator", cell: (row: VisitListItem) => row.tcName }]
       : []),
-    {
-      id: "gps",
-      header: "GPS",
-      cell: (row) => (
-        <span className="tabular-nums text-foreground-secondary">
-          {row.distanceFromRegisteredMeters}m
-        </span>
-      ),
-    },
-    {
-      id: "validation",
-      header: "Validation",
-      cell: (row) => (
-        <StatusBadge
-          label={validationLabel(row.validation)}
-          tone={validationTone(row.validation)}
-          showIcon={false}
-        />
-      ),
-    },
+    ...(hideInternalSignals
+      ? []
+      : [
+          {
+            id: "gps",
+            header: "GPS",
+            cell: (row: VisitListItem) => (
+              <span className="tabular-nums text-foreground-secondary">
+                {row.distanceFromRegisteredMeters}m
+              </span>
+            ),
+          },
+          {
+            id: "validation",
+            header: "Validation",
+            cell: (row: VisitListItem) => (
+              <StatusBadge
+                label={validationLabel(row.validation)}
+                tone={validationTone(row.validation)}
+                showIcon={false}
+              />
+            ),
+          },
+        ]),
     {
       id: "sms",
-      header: "SMS",
+      header: "Confirm",
       cell: (row) => (
         <StatusBadge
           label={confirmationLabel(row.confirmationStatus)}

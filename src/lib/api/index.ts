@@ -23,6 +23,12 @@ export {
   getAgentFilterOptions,
   createAgent,
   updateAgent,
+  createAgentPortalAccount,
+  bulkCreateAgentPortalAccounts,
+  getAgentPerformance,
+  canViewAgentPerformance,
+  getPerformanceReport,
+  downloadPerformanceReportCsv,
   canCreateAgents,
   canManageAgents,
   canExportAgents,
@@ -41,6 +47,13 @@ export type {
   AgentRow,
   AgentFilterOptions,
   AgentMutationResult,
+  AgentPerformance,
+  AgentPerformanceRow,
+  PerformanceReport,
+  PerformanceReportQuery,
+  PerformanceReportSortBy,
+  BulkPortalSummary,
+  BulkPortalResult,
 } from "@/lib/api/agents";
 
 export {
@@ -342,7 +355,26 @@ export function canAccessPath(role: AppRole, pathname: string): boolean {
       pathname === "/profile" ||
       pathname.startsWith("/profile/") ||
       pathname === "/app-feedback" ||
-      pathname.startsWith("/app-feedback/")
+      pathname.startsWith("/app-feedback/") ||
+      pathname.startsWith("/training/attend/")
+    );
+  }
+
+  if (role === "IREMBO_PARTNER") {
+    const allowed = [
+      "/irembo",
+      "/agents",
+      "/visits",
+      "/broadcasts",
+      "/training", // read-only attendance reports
+      "/profile",
+      "/app-feedback",
+    ];
+    // The /training/attend/ check-in page is agent-only.
+    if (pathname.startsWith("/training/attend/")) return false;
+    // /irembo/* (evaluations, visit-forms, movements, …) covered by /irembo prefix.
+    return allowed.some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
     );
   }
 
@@ -361,7 +393,7 @@ export function canAccessPath(role: AppRole, pathname: string): boolean {
     "/territories": ["ADMIN"],
     "/analytics": ["ADMIN"],
     "/messaging": ["ADMIN"],
-    "/broadcasts": ["ADMIN"],
+    "/broadcasts": ["ADMIN", "IREMBO_PARTNER"],
     "/reports": ["ADMIN"],
     "/users": ["ADMIN"],
     "/fraud": ["ADMIN"],

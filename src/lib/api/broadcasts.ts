@@ -1,4 +1,4 @@
-import { apiRequest } from "@/lib/http/client";
+import { API_BASE_URL, apiRequest } from "@/lib/http/client";
 import { apiRequestList } from "@/lib/http/list";
 import { runMutation, type MutationResult } from "@/lib/http/mutation";
 import type { Paginated, SessionUser } from "@/types";
@@ -16,7 +16,11 @@ export type AudiencePresetKey =
   | "coa_zero_performance"
   | "coa_positive_performance"
   | "coa_at_risk"
+  | "coa_below_percent"
+  | "coa_above_percent"
   | "active_tcs"
+  | "active_admins"
+  | "certified_agents"
   | "all_active_users"
   | "selected_users";
 
@@ -25,6 +29,10 @@ export type AudiencePresetGroup = "performance" | "roles" | "directory";
 export interface AudienceFilter {
   preset: AudiencePresetKey;
   userIds?: string[];
+  /** Overall COA % strictly below this (coa_below_percent). */
+  maxPercent?: number;
+  /** Overall COA % strictly above this (coa_above_percent). */
+  minPercent?: number;
 }
 
 export interface BroadcastPlaceholder {
@@ -39,6 +47,7 @@ export interface AudiencePresetMeta {
   description: string;
   needsMonth: boolean;
   allowsUserPick: boolean;
+  needsPercentThreshold?: boolean;
   group?: AudiencePresetGroup;
 }
 
@@ -79,6 +88,14 @@ export interface BroadcastPeriodInput {
   week?: string;
 }
 
+export interface BroadcastAttachment {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
 export interface BroadcastCampaign {
   id: string;
   subject: string;
@@ -98,6 +115,7 @@ export interface BroadcastCampaign {
   completedAt?: string;
   createdAt: string;
   createdBy: { id: string; name: string; email: string };
+  attachments?: BroadcastAttachment[];
 }
 
 export interface BroadcastDelivery {
@@ -141,7 +159,9 @@ export interface AudienceResolveResult {
 
 export function canManageBroadcasts(viewer?: SessionUser | null) {
   return (
-    viewer?.role === "ADMIN" || viewer?.role === "OPERATIONS_MANAGER"
+    viewer?.role === "ADMIN" ||
+    viewer?.role === "OPERATIONS_MANAGER" ||
+    viewer?.role === "IREMBO_PARTNER"
   );
 }
 
@@ -185,12 +205,26 @@ export function previewBroadcast(
   });
 }
 
+export function uploadBroadcastAttachment(
+  file: File,
+): Promise<MutationResult<BroadcastAttachment>> {
+  const body = new FormData();
+  body.append("file", file);
+  return runMutation(() =>
+    apiRequest<BroadcastAttachment>("/broadcasts/attachments", {
+      method: "POST",
+      body,
+    }),
+  );
+}
+
 export function createBroadcast(
   input: BroadcastPeriodInput & {
     subject: string;
     bodyTemplate: string;
     templateKey?: string;
     audienceFilter: AudienceFilter;
+    attachmentIds?: string[];
     previewUserId?: string;
     sendNow?: boolean;
   },
@@ -217,6 +251,21 @@ export function listBroadcastDeliveries(
   );
 }
 
+export async function downloadBroadcastDeliveriesCsv(
+  campaignId: string,
+): Promise<void> {
+  const url = `${API_BASE_URL}/api/v1/broadcasts/${encodeURIComponent(campaignId)}/deliveries.csv`;
+  const res = await fetch(url, { credentials: "include" });
+  if (!res.ok) throw new Error(`Export failed (${res.status})`);
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = objectUrl;
+  a.download = `broadcast-${campaignId}-deliveries.csv`;
+  a.click();
+  URL.revokeObjectURL(objectUrl);
+}
+
 export function processBroadcast(
   id: string,
 ): Promise<MutationResult<BroadcastCampaign>> {
@@ -236,9 +285,16 @@ export function audienceFilterLabel(
   const preset = (filter as AudienceFilter).preset;
   const meta = presets.find((p) => p.key === preset);
   if (meta) {
+    const f = filter as AudienceFilter;
     if (preset === "selected_users") {
-      const count = (filter as AudienceFilter).userIds?.length ?? 0;
+      const count = f.userIds?.length ?? 0;
       return `${meta.label} (${count})`;
+    }
+    if (preset === "coa_below_percent" && f.maxPercent != null) {
+      return `${meta.label} (< ${f.maxPercent}%)`;
+    }
+    if (preset === "coa_above_percent" && f.minPercent != null) {
+      return `${meta.label} (> ${f.minPercent}%)`;
     }
     return meta.label;
   }

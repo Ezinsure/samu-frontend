@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { DataTableColumn } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
+import { UserProfileLink } from "@/features/users/user-profile-link";
 import {
   formatStockTypeLabel,
   formatUnitAttributes,
@@ -61,11 +62,16 @@ export function buildUnitColumns(opts?: {
     {
       id: "holder",
       header: "Holder",
-      cell: (row) => (
-        <span className="text-sm text-muted-foreground">
-          {row.holder?.name ?? "—"}
-        </span>
-      ),
+      cell: (row) =>
+        row.holder ? (
+          <UserProfileLink
+            userId={row.holder.id}
+            name={row.holder.name}
+            className="text-sm text-muted-foreground"
+          />
+        ) : (
+          <span className="text-sm text-muted-foreground">—</span>
+        ),
     },
     {
       id: "condition",

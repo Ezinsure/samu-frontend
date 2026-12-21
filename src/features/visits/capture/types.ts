@@ -1,20 +1,24 @@
+import type { UploadedVisitPhoto } from "@/lib/api";
 import type {
-  UploadedVisitPhoto,
-} from "@/lib/api";
-import type {
-  AgentServices,
   Coordinates,
   ServiceLine,
-  VisitPurpose,
+  VisitBrandingChecklist,
 } from "@/types";
+import { DEFAULT_BRANDING_CHECKLIST } from "@/lib/visits/checklist";
 
-export const CAPTURE_STEPS = [
-  "Agent",
-  "GPS",
-  "Checklist",
-  "Evidence",
-  "Review",
-] as const;
+/** Fixed prefix/suffix around dynamic form tabs. */
+export const CAPTURE_PREFIX = ["Agent", "GPS"] as const;
+export const CAPTURE_SUFFIX = ["Evidence", "Review"] as const;
+
+/** Fallback step label when no published visit form exists. */
+export const BRANDING_STEP_LABEL = "Branding";
+
+export type FormAnswerValue =
+  | string
+  | string[]
+  | boolean
+  | number
+  | null;
 
 /** A photo that has already been uploaded; `previewUrl` is a local blob URL. */
 export interface PhotoDraft {
@@ -26,10 +30,12 @@ export interface PhotoDraft {
 /** Form state shared by all wizard steps. */
 export interface VisitDraft {
   agentId: string;
-  purpose: VisitPurpose;
-  serviceLines: ServiceLine[];
-  /** `null` until edited — the agent's current services are used as the default. */
-  checklist: AgentServices | null;
+  /** Single COAP service line covered on this visit (defaults to Irembo). */
+  serviceLine: ServiceLine;
+  /** Used only when no published visit form template is available. */
+  branding: VisitBrandingChecklist;
+  /** Answers keyed by question id (published form path). */
+  formAnswers: Record<string, FormAnswerValue>;
   activities: string;
   outcome: string;
   challenges: string;
@@ -39,9 +45,9 @@ export interface VisitDraft {
 
 export const INITIAL_VISIT_DRAFT: VisitDraft = {
   agentId: "",
-  purpose: "Ezinsure Support",
-  serviceLines: [],
-  checklist: null,
+  serviceLine: "irembo",
+  branding: { ...DEFAULT_BRANDING_CHECKLIST },
+  formAnswers: {},
   activities: "",
   outcome: "",
   challenges: "",

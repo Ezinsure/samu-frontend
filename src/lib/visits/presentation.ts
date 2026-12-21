@@ -2,6 +2,7 @@ import type { SmsConfirmationStatus, VisitPurpose, VisitValidation } from "@/typ
 
 /** Must match the API's `VISIT_PURPOSES` enum. */
 export const VISIT_PURPOSES: VisitPurpose[] = [
+  "Agent Visit",
   "Ezinsure Support",
   "Performance Review",
   "Problem Solving",
@@ -41,8 +42,8 @@ export function confirmationTone(status: SmsConfirmationStatus) {
 
 export function confirmationLabel(status: SmsConfirmationStatus) {
   if (status === "confirmed") return "Confirmed";
-  if (status === "pending") return "Pending SMS";
+  if (status === "pending") return "Awaiting response";
   if (status === "disputed") return "Disputed";
-  if (status === "delivery_failed") return "Delivery failed";
+  if (status === "delivery_failed") return "Email failed — still open";
   return "Expired";
 }

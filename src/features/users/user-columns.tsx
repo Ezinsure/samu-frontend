@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { format, formatDistanceToNow } from "date-fns";
 import {
   Ban,
@@ -44,6 +45,9 @@ function RowMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        <DropdownMenuItem asChild>
+          <Link href={`/users/${user.id}`}>Open profile</Link>
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => onAction("edit", user)}>
           <Pencil className="h-4 w-4" /> Edit details
         </DropdownMenuItem>
@@ -100,12 +104,15 @@ export function buildUserColumns(
             className="h-9 w-9"
           />
           <div className="min-w-0">
-            <p className="truncate font-medium">
+            <Link
+              href={`/users/${row.id}`}
+              className="block truncate font-medium hover:underline"
+            >
               {row.name}
               {row.id === currentUserId ? (
                 <span className="ml-2 text-xs text-foreground-secondary">(you)</span>
               ) : null}
-            </p>
+            </Link>
             <p className="truncate text-xs text-foreground-secondary">{row.email}</p>
           </div>
         </div>
@@ -141,7 +148,17 @@ export function buildUserColumns(
     {
       id: "agent",
       header: "Linked agent",
-      cell: (row) => row.agentName ?? "—",
+      cell: (row) =>
+        row.agentId ? (
+          <Link
+            href={`/agents/${row.agentId}`}
+            className="hover:underline"
+          >
+            {row.agentName ?? "Open agent"}
+          </Link>
+        ) : (
+          "—"
+        ),
     },
     {
       id: "lastActive",

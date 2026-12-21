@@ -10,6 +10,7 @@ export type StockUnitStatus =
   | "in_transit"
   | "with_holder"
   | "sold"
+  | "replaced_out"
   | "returned_by_customer"
   | "damaged"
   | "returned_to_supplier"
@@ -21,6 +22,7 @@ export type StockMovementType =
   | "accept"
   | "decline"
   | "sale"
+  | "replacement"
   | "customer_return"
   | "return_to_office"
   | "confirm_return"
@@ -145,7 +147,7 @@ export interface StockQuantityBalanceRow {
 
 export interface StockOverview {
   total: number;
-  byStatus: Record<StockUnitStatus, number>;
+  byStatus: Record<string, number>;
   byType: Array<{
     type: {
       id: string;
@@ -165,6 +167,14 @@ export interface StockOverview {
   quantityBalances?: StockQuantityBalanceRow[];
   pendingIncoming?: number;
   pendingOutgoing?: number;
+  /** Admin overview: month-to-date sold (serial + commercial/legacy). */
+  soldThisMonth?: {
+    serial: number;
+    commercial: number;
+    legacyEvidence: number;
+    nonSerialized: number;
+    total: number;
+  };
 }
 
 export type StockTransferStatus =
@@ -446,6 +456,7 @@ export const STOCK_UNIT_STATUS_OPTIONS: FilterOption[] = [
   { value: "in_transit", label: "In transit" },
   { value: "with_holder", label: "With holder" },
   { value: "sold", label: "Sold" },
+  { value: "replaced_out", label: "Replaced out" },
   { value: "returned_by_customer", label: "Customer return" },
   { value: "damaged", label: "Faulty queue" },
   { value: "returned_to_supplier", label: "Returned to supplier" },
@@ -561,6 +572,8 @@ export function stockStatusTone(status: StockUnitStatus): StatusTone {
       return "success";
     case "sold":
       return "success";
+    case "replaced_out":
+      return "warning";
     case "returned_by_customer":
       return "warning";
     case "damaged":
@@ -581,6 +594,7 @@ export function stockMovementLabel(type: StockMovementType) {
     accept: "Accept",
     decline: "Decline",
     sale: "Sale",
+    replacement: "Replacement",
     customer_return: "Customer return",
     return_to_office: "Return to office",
     confirm_return: "Confirm return",
@@ -903,6 +917,18 @@ export function getHolderBreakdown(): Promise<StockHolderBreakdownRow[]> {
   return apiRequest<StockHolderBreakdownRow[]>("/stock/holders/breakdown");
 }
 
+export interface StockHolderOverview extends StockHolderBreakdownRow {
+  holder: StockHolderBreakdownRow["holder"] & { status?: string };
+  quantityBalances: StockQuantityBalanceRow[];
+}
+
+/** One holder's on-hand counts plus SIM quantity pools (Admin/Ops). */
+export function getHolderOverview(userId: string): Promise<StockHolderOverview> {
+  return apiRequest<StockHolderOverview>(
+    `/stock/holders/${encodeURIComponent(userId)}/overview`,
+  );
+}
+
 export function getHolderUnits(
   userId: string,
   query?: {
@@ -951,6 +977,12 @@ export function getStockTransfers(query: {
   kind?: "assignment" | "return";
   toUserId?: string;
   fromUserId?: string;
+  /** Match either assignee or sender. */
+  userId?: string;
+  search?: string;
+  createdFrom?: string;
+  createdTo?: string;
+  sort?: "newest" | "oldest";
   mine?: boolean;
   direction?: "incoming" | "outgoing";
 } = {}): Promise<Paginated<StockTransfer>> {
@@ -1066,6 +1098,29 @@ export function customerReturnStockUnit(
 > {
   return runMutation(() =>
     apiRequest(`/stock/units/${encodeURIComponent(id)}/customer-return`, {
+      method: "POST",
+      body: input,
+    }),
+  );
+}
+
+export function replaceStockUnit(input: {
+  newUnitId: string;
+  oldUnitId?: string;
+  oldSerialManual?: string;
+  clientRefType?: "coa_evidence_client" | "sale";
+  clientRefId?: string;
+  note?: string;
+}): Promise<
+  MutationResult<{
+    replacementId: string;
+    newUnit: { id: string; serial: string; status: "sold" };
+    oldUnit: { id: string; serial: string; status: "returned_by_customer" };
+    message: string;
+  }>
+> {
+  return runMutation(() =>
+    apiRequest("/stock/units/replace", {
       method: "POST",
       body: input,
     }),
@@ -1338,12 +1393,22 @@ export interface StockSaleRow {
     simNumber?: string;
     variantKey?: string;
     entryId: string;
+    gpsLat?: number;
+    gpsLng?: number;
+    hasGpsPhoto?: boolean;
+    evidenceFiles?: Array<{
+      id: string;
+      originalName: string;
+      contentType: string;
+    }>;
   } | null;
   refType?: string;
   refId?: string;
   note?: string;
   /** stock = serial consumed; others = historical logs without stock link */
   source?: StockSaleSource;
+  /** Legacy COA evidence file id for document viewer. */
+  evidenceFileId?: string;
 }
 
 export interface StockSalesReport {
@@ -1355,6 +1420,12 @@ export interface StockSalesReport {
   totalPages: number;
   summary: {
     total: number;
+    bySource?: {
+      stock: number;
+      commercial_sale: number;
+      legacy_evidence: number;
+    };
+    nonSerialized?: number;
     byType: Array<{ typeKey: string; typeLabel: string; count: number }>;
     bySmartphoneModel: Array<{ model: string; count: number }>;
   };

@@ -1,4 +1,4 @@
-import type { AgentServices } from "@/types";
+import type { AgentServices, VisitBrandingChecklist } from "@/types";
 
 /** Yes/no readiness fields (everything on `AgentServices` except free-text/optional COAP flags). */
 export type ChecklistKey = Exclude<
@@ -13,7 +13,7 @@ export interface ChecklistGroup {
   items: Array<{ key: ChecklistKey; label: string }>;
 }
 
-/** Readiness checklist layout shared by the capture wizard and the visit detail page. */
+/** Legacy readiness checklist (pre-branding interim). Kept for historical visit detail. */
 export const CHECKLIST_GROUPS: ChecklistGroup[] = [
   {
     title: "Agent readiness",
@@ -44,3 +44,52 @@ export const CHECKLIST_GROUPS: ChecklistGroup[] = [
 ];
 
 export const CHECKLIST_ITEMS = CHECKLIST_GROUPS.flatMap((group) => group.items);
+
+/** Interim branding checklist shown on capture until Irembo form templates ship. */
+export const BRANDING_CHECKLIST_ITEMS: Array<{
+  key: keyof VisitBrandingChecklist;
+  label: string;
+}> = [
+  { key: "jacket", label: "Jacket" },
+  { key: "badge", label: "Badge" },
+  { key: "tariff", label: "Tariff" },
+];
+
+export const DEFAULT_BRANDING_CHECKLIST: VisitBrandingChecklist = {
+  jacket: false,
+  badge: false,
+  tariff: false,
+};
+
+export function isBrandingChecklist(
+  value: unknown,
+): value is VisitBrandingChecklist {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const row = value as Record<string, unknown>;
+  return (
+    typeof row.jacket === "boolean" &&
+    typeof row.badge === "boolean" &&
+    typeof row.tariff === "boolean" &&
+    !("iremboTools" in row) &&
+    row.kind !== "form"
+  );
+}
+
+export function isFormChecklist(
+  value: unknown,
+): value is {
+  kind: "form";
+  templateVersionId: string;
+  answers: Record<string, unknown>;
+  labels?: Record<string, string>;
+} {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const row = value as Record<string, unknown>;
+  return (
+    row.kind === "form" &&
+    typeof row.templateVersionId === "string" &&
+    row.answers !== null &&
+    typeof row.answers === "object" &&
+    !Array.isArray(row.answers)
+  );
+}

@@ -26,9 +26,12 @@ import { UnitHistoryPanels } from "@/features/inventory/unit-history";
 import {
   canUseMyStock,
   customerReturnStockUnit,
+  getAvailableStockUnits,
   getStockUnit,
+  replaceStockUnit,
   stockStatusLabel,
   stockStatusTone,
+  type AvailableStockUnit,
   type CustomerReturnReason,
   type StockUnitDetail,
 } from "@/lib/api/stock";
@@ -46,6 +49,10 @@ export default function MyStockUnitPage() {
   const [returnCondition, setReturnCondition] = useState("");
   const [returnNote, setReturnNote] = useState("");
   const [returning, setReturning] = useState(false);
+  const [available, setAvailable] = useState<AvailableStockUnit[]>([]);
+  const [newUnitId, setNewUnitId] = useState("");
+  const [replaceNote, setReplaceNote] = useState("");
+  const [replacing, setReplacing] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -66,6 +73,16 @@ export default function MyStockUnitPage() {
     if (canUseMyStock(user)) void load();
   }, [user, load]);
 
+  useEffect(() => {
+    if (!unit || unit.status !== "sold" || !canUseMyStock(user)) return;
+    void getAvailableStockUnits({
+      typeKey: unit.type.key,
+      pageSize: 50,
+    })
+      .then((page) => setAvailable(page.data))
+      .catch(() => setAvailable([]));
+  }, [unit, user]);
+
   if (user && !canUseMyStock(user)) return <PermissionDenied />;
 
   async function handleCustomerReturn() {
@@ -84,6 +101,26 @@ export default function MyStockUnitPage() {
       return;
     }
     toast.success("Customer return recorded — device is back in your stock");
+    void load();
+  }
+
+  async function handleReplace() {
+    if (!unit || !newUnitId) {
+      toast.error("Select a replacement unit from your stock");
+      return;
+    }
+    setReplacing(true);
+    const result = await replaceStockUnit({
+      newUnitId,
+      oldUnitId: unit.id,
+      note: replaceNote.trim() || undefined,
+    });
+    setReplacing(false);
+    if (!result.ok) {
+      toast.error("Replacement failed", { description: result.error });
+      return;
+    }
+    toast.success(result.data.message);
     void load();
   }
 
@@ -145,63 +182,110 @@ export default function MyStockUnitPage() {
           </Card>
 
           {unit.status === "sold" ? (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">
-                  Device returned by customer
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <p className="text-sm text-muted-foreground">
-                  Use this when a client stops paying, cancels, or returns a
-                  faulty device. The unit comes back into your custody and the
-                  linked sale is flagged.
-                </p>
-                <FormField label="Reason" required>
-                  <Select
-                    value={returnReason}
-                    onValueChange={(value) =>
-                      setReturnReason(value as CustomerReturnReason)
-                    }
+            <>
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Replace device</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <p className="text-sm text-muted-foreground">
+                    Give the client a new unit from your stock. The old device
+                    returns as faulty for Admin confirmation into the faulty
+                    queue.
+                  </p>
+                  <FormField label="New unit from my stock" required>
+                    <Select
+                      value={newUnitId || undefined}
+                      onValueChange={setNewUnitId}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select serial…" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {available.map((row) => (
+                          <SelectItem key={row.id} value={row.id}>
+                            {row.serial} · {row.type.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </FormField>
+                  <FormField label="Note" htmlFor="replace-note">
+                    <Textarea
+                      id="replace-note"
+                      value={replaceNote}
+                      onChange={(e) => setReplaceNote(e.target.value)}
+                      rows={2}
+                    />
+                  </FormField>
+                  <Button
+                    type="button"
+                    onClick={() => void handleReplace()}
+                    disabled={replacing || !newUnitId}
                   >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="stopped_paying">
-                        Stopped paying
-                      </SelectItem>
-                      <SelectItem value="faulty">Faulty device</SelectItem>
-                      <SelectItem value="cancelled">Cancelled</SelectItem>
-                      <SelectItem value="other">Other</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </FormField>
-                <FormField label="Condition" htmlFor="return-condition">
-                  <Input
-                    id="return-condition"
-                    value={returnCondition}
-                    onChange={(e) => setReturnCondition(e.target.value)}
-                    placeholder="e.g. scratched, working"
-                  />
-                </FormField>
-                <FormField label="Note" htmlFor="return-note">
-                  <Textarea
-                    id="return-note"
-                    value={returnNote}
-                    onChange={(e) => setReturnNote(e.target.value)}
-                    rows={3}
-                  />
-                </FormField>
-                <Button
-                  type="button"
-                  onClick={() => void handleCustomerReturn()}
-                  disabled={returning}
-                >
-                  {returning ? "Saving…" : "Record customer return"}
-                </Button>
-              </CardContent>
-            </Card>
+                    {replacing ? "Saving…" : "Record replacement"}
+                  </Button>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">
+                    Device returned by customer
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <p className="text-sm text-muted-foreground">
+                    Use this when a client stops paying, cancels, or returns a
+                    faulty device without a swap. The unit comes back into your
+                    custody.
+                  </p>
+                  <FormField label="Reason" required>
+                    <Select
+                      value={returnReason}
+                      onValueChange={(value) =>
+                        setReturnReason(value as CustomerReturnReason)
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="stopped_paying">
+                          Stopped paying
+                        </SelectItem>
+                        <SelectItem value="faulty">Faulty device</SelectItem>
+                        <SelectItem value="cancelled">Cancelled</SelectItem>
+                        <SelectItem value="other">Other</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </FormField>
+                  <FormField label="Condition" htmlFor="return-condition">
+                    <Input
+                      id="return-condition"
+                      value={returnCondition}
+                      onChange={(e) => setReturnCondition(e.target.value)}
+                      placeholder="e.g. scratched, working"
+                    />
+                  </FormField>
+                  <FormField label="Note" htmlFor="return-note">
+                    <Textarea
+                      id="return-note"
+                      value={returnNote}
+                      onChange={(e) => setReturnNote(e.target.value)}
+                      rows={3}
+                    />
+                  </FormField>
+                  <Button
+                    type="button"
+                    onClick={() => void handleCustomerReturn()}
+                    disabled={returning}
+                  >
+                    {returning ? "Saving…" : "Record customer return"}
+                  </Button>
+                </CardContent>
+              </Card>
+            </>
           ) : null}
 
           <UnitHistoryPanels unit={unit} role="holder" />

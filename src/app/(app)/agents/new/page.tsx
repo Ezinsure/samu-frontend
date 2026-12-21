@@ -45,11 +45,25 @@ export default function NewAgentPage() {
       toast.error("Could not create agent", { description: result.error });
       return;
     }
-    toast.success("Agent created", {
-      description: isTc
-        ? `${result.agent.name} is assigned to you.`
-        : `${result.agent.name} is now in the directory.`,
-    });
+    if (isAdmin && result.portal) {
+      const inviteNote =
+        result.portal.invite === "sent"
+          ? "Portal invite emailed."
+          : result.portal.invite === "not_configured"
+            ? "Portal account created (email not configured — check API logs)."
+            : result.portal.invite === "failed"
+              ? "Portal account created but invite email failed."
+              : "Portal account created.";
+      toast.success("Certified agent created", {
+        description: `${result.agent.name} is in the network. ${inviteNote}`,
+      });
+    } else {
+      toast.success("Agent created", {
+        description: isTc
+          ? `${result.agent.name} is assigned to you.`
+          : `${result.agent.name} is now in the directory.`,
+      });
+    }
     router.push(`/agents/${result.agent.id}`);
   }
 
@@ -62,7 +76,7 @@ export default function NewAgentPage() {
             ? "Register a recruit now — they are assigned to you immediately."
             : isCoa
               ? "Register an agent candidate you recruited in the field."
-              : "Register a local agent and assign a territory coordinator."
+              : "Create a certified network agent, assign a TC, and send their portal invite in one step."
         }
         actions={
           <Button asChild variant="secondary">
@@ -87,6 +101,7 @@ export default function NewAgentPage() {
           lockTcUserId={isTc ? user?.userId : undefined}
           hideTcSelect={!isAdmin}
           requireTc={isAdmin || isTc}
+          adminReadyHire={isAdmin}
           onSubmit={handleSubmit}
           onCancel={() => router.push("/agents")}
         />

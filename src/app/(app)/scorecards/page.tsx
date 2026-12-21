@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { useMemo } from "react";
+import { useSearchParams } from "next/navigation";
 import { FilterBar } from "@/components/shared/filter-bar";
 import {
   FilterSelect,
@@ -30,6 +31,7 @@ const STATUS_OPTIONS: FilterOption[] = [
 
 export default function ScorecardsPage() {
   const { user } = useAuth();
+  const searchParams = useSearchParams();
   const isTc = user?.role === "TERRITORY_COORDINATOR";
   const canEvaluate = canEvaluateScorecards(user);
 
@@ -37,6 +39,7 @@ export default function ScorecardsPage() {
     search: "",
     status: "all",
     period: "all",
+    tcUserId: searchParams.get("tcUserId") || "all",
   });
 
   // Periods come from the reports the viewer can see.
@@ -49,6 +52,7 @@ export default function ScorecardsPage() {
         search: applied.search,
         status: filterValue<ScorecardStatus>(applied.status),
         period: filterValue(applied.period),
+        tcUserId: filterValue(applied.tcUserId),
       }),
     `scorecards:${key}`,
   );
@@ -92,6 +96,19 @@ export default function ScorecardsPage() {
               options={toFilterOptions(options.data?.periods ?? [])}
               widthClass="w-[140px]"
             />
+            {!isTc ? (
+              <FilterSelect
+                value={filters.tcUserId}
+                onChange={(tcUserId) => setFilters({ tcUserId })}
+                placeholder="Coordinator"
+                allLabel="All coordinators"
+                options={(options.data?.coordinators ?? []).map((tc) => ({
+                  value: tc.id,
+                  label: tc.name,
+                }))}
+                widthClass="w-[200px]"
+              />
+            ) : null}
           </>
         }
       />

@@ -65,7 +65,15 @@ export function PhotoEvidenceField({ photos, onChange }: PhotoEvidenceFieldProps
 
   return (
     <div className="space-y-2">
-      <Label htmlFor="photo">Photo evidence (at least one required)</Label>
+      <Label htmlFor="photo" className="inline-flex flex-wrap items-baseline gap-x-1.5">
+        <span>Photo evidence</span>
+        <span className="text-[var(--samu-danger)]" aria-hidden>
+          *
+        </span>
+        <span className="text-xs font-normal text-foreground-muted">
+          at least one required
+        </span>
+      </Label>
       <Input
         id="photo"
         type="file"

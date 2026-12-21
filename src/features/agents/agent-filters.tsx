@@ -13,6 +13,8 @@ export interface AgentListFilters {
   status: string;
   compliance: string;
   tcUserId: string;
+  /** Admin/Ops only: who already has a portal login. */
+  portalAccount: string;
   page: number;
 }
 
@@ -23,8 +25,14 @@ export const INITIAL_AGENT_FILTERS: AgentListFilters = {
   status: ALL_VALUE,
   compliance: ALL_VALUE,
   tcUserId: ALL_VALUE,
+  portalAccount: ALL_VALUE,
   page: 1,
 };
+
+const PORTAL_OPTIONS = [
+  { value: "none", label: "Needs portal account" },
+  { value: "has", label: "Has portal account" },
+];
 
 const COMPLIANCE_OPTIONS = [
   { value: "green", label: "Compliant" },
@@ -37,6 +45,8 @@ interface AgentFiltersProps {
   options: AgentFilterOptions;
   /** TC users only see their own agents, so the coordinator filter is hidden. */
   hideCoordinator: boolean;
+  /** Admin/Ops see who still needs a portal login. */
+  showPortalFilter?: boolean;
   onChange: (patch: Partial<AgentListFilters>) => void;
 }
 
@@ -45,6 +55,7 @@ export function AgentFilters({
   filters,
   options,
   hideCoordinator,
+  showPortalFilter = false,
   onChange,
 }: AgentFiltersProps) {
   return (
@@ -79,6 +90,16 @@ export function AgentFilters({
         options={COMPLIANCE_OPTIONS}
         widthClass="w-[140px]"
       />
+      {showPortalFilter ? (
+        <FilterSelect
+          value={filters.portalAccount}
+          onChange={(portalAccount) => onChange({ portalAccount })}
+          placeholder="Portal login"
+          allLabel="Any portal login"
+          options={PORTAL_OPTIONS}
+          widthClass="w-[190px]"
+        />
+      ) : null}
       {hideCoordinator ? null : (
         <FilterSelect
           value={filters.tcUserId}

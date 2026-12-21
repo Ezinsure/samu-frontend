@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { DocumentViewer } from "@/components/shared/document-viewer";
@@ -23,6 +24,7 @@ import {
 } from "@/components/ui/dialog";
 import { useAuth } from "@/lib/auth/auth-context";
 import { evidenceTypeLabel } from "@/lib/api/coa-metrics";
+import { EnrichLegacyEvidenceDialog } from "@/features/coa-performance/enrich-legacy-evidence-dialog";
 import {
   downloadAdminCoaReportCsv,
   downloadAdminEvidenceCsv,
@@ -35,6 +37,7 @@ import {
   type AdminCoaMonthReport,
   type AdminCoaReportRow,
   type AdminEvidenceClientRow,
+  type CoaPerformanceEntry,
 } from "@/lib/api/coa-performance";
 import { cn } from "@/lib/utils";
 
@@ -155,6 +158,7 @@ function collectiveMetricSummary(report: AdminCoaMonthReport) {
 
 export default function AdminCoaPerformancePage() {
   const { user } = useAuth();
+  const searchParams = useSearchParams();
   const isAdmin =
     user?.role === "ADMIN" || user?.role === "OPERATIONS_MANAGER";
 
@@ -190,6 +194,9 @@ export default function AdminCoaPerformancePage() {
   const [evidenceSearch, setEvidenceSearch] = useState("");
   const [evidenceLoading, setEvidenceLoading] = useState(false);
   const [evidenceExporting, setEvidenceExporting] = useState(false);
+  const [enrichEntry, setEnrichEntry] = useState<CoaPerformanceEntry | null>(
+    null,
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -208,6 +215,31 @@ export default function AdminCoaPerformancePage() {
   useEffect(() => {
     if (isAdmin) void load();
   }, [isAdmin, load]);
+
+  /** Open a COA from `/users/[id]` or another deep link (`?coaId=`). */
+  useEffect(() => {
+    const coaId = searchParams.get("coaId");
+    if (!isAdmin || !coaId) return;
+    let cancelled = false;
+    setDetailLoading(true);
+    void getAdminCoaDetail(coaId, month)
+      .then((data) => {
+        if (!cancelled) setDetail(data);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          toast.error("Could not load COA detail", {
+            description: err instanceof Error ? err.message : undefined,
+          });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setDetailLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin, month, searchParams]);
 
   const overview = useMemo(() => {
     if (!report) return null;
@@ -726,7 +758,13 @@ export default function AdminCoaPerformancePage() {
                             openEvidence(item.metric.key, item.metric.label)
                           }
                         >
-                          View clients
+                          {item.metric.key === "ezinsure_agents_applied"
+                            ? "View applicants"
+                            : item.metric.key === "irembo_agents_applied"
+                              ? "View recruits"
+                              : item.metric.evidenceType === "file_upload"
+                                ? "View files"
+                                : "View clients"}
                         </Button>
                       </div>
                     </div>
@@ -956,10 +994,22 @@ export default function AdminCoaPerformancePage() {
                       entry.files.length > 0 &&
                       (entry.metricKey === "smartphone_installments" ||
                         entry.evidenceType === "client_rows") ? (
-                        <p className="text-xs text-foreground-muted">
-                          Sold before client details were required — counted
-                          toward performance from the uploaded proof below.
-                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-xs text-foreground-muted">
+                            Sold before client details were required — counted
+                            toward performance from the uploaded proof below.
+                          </p>
+                          {entry.metricKey === "smartphone_installments" ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => setEnrichEntry(entry)}
+                            >
+                              Add client details
+                            </Button>
+                          ) : null}
+                        </div>
                       ) : null}
                       {entry.clients.length > 0 ? (
                         <ul className="space-y-1 text-xs text-foreground-secondary">
@@ -1076,7 +1126,17 @@ export default function AdminCoaPerformancePage() {
       >
         <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Logged clients</DialogTitle>
+            <DialogTitle>
+              {evidenceMetricKey === "ezinsure_agents_applied"
+                ? "Logged applicants"
+                : evidenceMetricKey === "irembo_agents_applied"
+                  ? "Irembo recruits"
+                  : evidenceMetricKey &&
+                      report?.metrics.find((m) => m.key === evidenceMetricKey)
+                        ?.evidenceType === "file_upload"
+                    ? "Uploaded files"
+                    : "Logged clients"}
+            </DialogTitle>
             <DialogDescription>
               {evidenceMetricLabel ?? evidenceMetricKey ?? "Metric"} · {month} ·{" "}
               {evidenceTotal} total
@@ -1175,6 +1235,20 @@ export default function AdminCoaPerformancePage() {
               }
             : undefined
         }
+      />
+
+      <EnrichLegacyEvidenceDialog
+        entry={enrichEntry}
+        holderUserId={detail?.coa.id ?? ""}
+        open={Boolean(enrichEntry)}
+        onOpenChange={(open) => {
+          if (!open) setEnrichEntry(null);
+        }}
+        onSaved={() => {
+          if (!detail) return;
+          void getAdminCoaDetail(detail.coa.id, month).then(setDetail);
+          void load();
+        }}
       />
     </div>
   );

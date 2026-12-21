@@ -420,7 +420,7 @@ export const VariantEvidenceFields = forwardRef<
                 label={field.label}
                 typeKey={stockType}
                 required={field.required}
-                allowManual
+                allowManual={stockType !== "smartphone"}
                 holderUserId={holderUserId}
                 value={stockUnitByField[field.key]}
                 manualSerial={values[field.key] ?? ""}

@@ -4,16 +4,20 @@ import { useMemo } from "react";
 import Link from "next/link";
 import { FilterBar } from "@/components/shared/filter-bar";
 import { FilterSelect } from "@/components/shared/filter-select";
+import { OptionSelect } from "@/components/shared/option-select";
 import { PageHeader } from "@/components/shared/page-header";
 import { PermissionDenied } from "@/components/shared/permission-denied";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { CoapListTable } from "@/features/coap/coap-list-table";
 import type { DataTableColumn } from "@/components/shared/data-table";
 import { InventorySubnav } from "@/features/inventory/inventory-subnav";
+import { UserProfileLink } from "@/features/users/user-profile-link";
 import {
   canManageStock,
   formatTransferContents,
+  getAssignableHolders,
   getStockTransfers,
   isQuantityTransfer,
   transferStatusLabel,
@@ -35,12 +39,36 @@ const STATUS_OPTIONS = [
   { value: "cancelled", label: "Cancelled" },
 ];
 
+const SORT_OPTIONS = [
+  { value: "newest", label: "Newest first" },
+  { value: "oldest", label: "Oldest first" },
+];
+
+/** Admin assignment ledger with search, status, person, and date filters. */
 export default function InventoryAssignmentsPage() {
   const { user } = useAuth();
   const { filters, applied, key, setFilters, setPage } = useListFilters({
     search: "",
     status: "all",
+    userId: "all",
+    from: "",
+    to: "",
+    sort: "newest",
   });
+
+  const holders = useUserData(
+    () => getAssignableHolders(),
+    "inventory-assignable-holders",
+  );
+
+  const userOptions = useMemo(
+    () =>
+      (holders.data ?? []).map((holder) => ({
+        value: holder.id,
+        label: `${holder.name} · ${holder.role.replaceAll("_", " ")}`,
+      })),
+    [holders.data],
+  );
 
   const columns = useMemo((): DataTableColumn<StockTransfer>[] => {
     return [
@@ -55,7 +83,14 @@ export default function InventoryAssignmentsPage() {
         cell: (row) => (
           <div>
             <p className="font-medium">
-              {row.fromUser?.name ?? "Warehouse"}
+              {row.fromUser ? (
+                <UserProfileLink
+                  userId={row.fromUser.id}
+                  name={row.fromUser.name}
+                />
+              ) : (
+                "Warehouse"
+              )}
             </p>
             <p className="text-xs text-muted-foreground">
               {row.fromUser?.email ?? "Office stock"}
@@ -68,7 +103,9 @@ export default function InventoryAssignmentsPage() {
         header: "Assignee",
         cell: (row) => (
           <div>
-            <p className="font-medium">{row.toUser.name}</p>
+            <p className="font-medium">
+              <UserProfileLink userId={row.toUser.id} name={row.toUser.name} />
+            </p>
             <p className="text-xs text-muted-foreground">{row.toUser.email}</p>
           </div>
         ),
@@ -124,6 +161,8 @@ export default function InventoryAssignmentsPage() {
     ];
   }, []);
 
+  const selectedUserId = filterValue(applied.userId);
+
   const listState = useUserData(
     () =>
       getStockTransfers({
@@ -131,6 +170,11 @@ export default function InventoryAssignmentsPage() {
         pageSize: PAGE_SIZE,
         kind: "assignment",
         status: filterValue<StockTransferStatus>(applied.status),
+        userId: filterValue(applied.userId),
+        search: applied.search.trim() || undefined,
+        createdFrom: applied.from || undefined,
+        createdTo: applied.to || undefined,
+        sort: applied.sort === "oldest" ? "oldest" : "newest",
       }),
     `inventory-assignments:${key}`,
   );
@@ -141,21 +185,73 @@ export default function InventoryAssignmentsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Assignments"
-        description="Warehouse handoffs and TC/COA peer transfers, including accept/reject outcomes."
+        description="Warehouse handoffs and TC/COA peer transfers, including accept/reject outcomes. Open a person to see current stock and history."
       />
       <InventorySubnav />
 
       <FilterBar
+        searchValue={filters.search}
+        onSearchChange={(search) => setFilters({ search })}
+        searchPlaceholder="Search assignee, serial, note…"
         filters={
-          <FilterSelect
-            placeholder="Status"
-            value={filters.status}
-            allLabel="All statuses"
-            options={STATUS_OPTIONS}
-            onChange={(status) => setFilters({ status })}
-          />
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="space-y-1 text-xs text-muted-foreground">
+              From
+              <Input
+                type="date"
+                value={filters.from}
+                onChange={(e) => setFilters({ from: e.target.value })}
+                className="h-11 w-[148px]"
+              />
+            </label>
+            <label className="space-y-1 text-xs text-muted-foreground">
+              To
+              <Input
+                type="date"
+                value={filters.to}
+                onChange={(e) => setFilters({ to: e.target.value })}
+                className="h-11 w-[148px]"
+              />
+            </label>
+            <FilterSelect
+              placeholder="Status"
+              value={filters.status}
+              allLabel="All statuses"
+              options={STATUS_OPTIONS}
+              onChange={(status) => setFilters({ status })}
+              widthClass="w-[150px]"
+            />
+            <FilterSelect
+              placeholder="User"
+              value={filters.userId}
+              allLabel="All users"
+              options={userOptions}
+              onChange={(userId) => setFilters({ userId })}
+              widthClass="w-[200px]"
+            />
+            <OptionSelect
+              value={filters.sort}
+              onChange={(sort) => setFilters({ sort })}
+              options={SORT_OPTIONS}
+              placeholder="Sort"
+              widthClass="w-[140px]"
+            />
+          </div>
         }
       />
+
+      {selectedUserId ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-lg)] border border-border bg-surface px-4 py-3 text-sm">
+          <p className="text-foreground-secondary">
+            Showing transfers for one person.
+          </p>
+          <Button asChild size="sm" variant="secondary">
+            <Link href={`/users/${selectedUserId}?tab=stock`}>
+              Open stock and history
+            </Link>
+          </Button>
+        </div>
+      ) : null}
 
       <CoapListTable
         state={listState}

@@ -480,3 +480,16 @@ export function updateCoaEvidenceClient(
     }),
   );
 }
+
+/** Attach client + stock serial to a legacy file-only smartphone entry. */
+export function enrichLegacyCoaEvidence(
+  entryId: string,
+  input: { fullName: string; phone: string; stockUnitId: string },
+) {
+  return runMutation(() =>
+    apiRequest<CoaPerformanceEntry>(
+      `/coa-performance/entries/${encodeURIComponent(entryId)}/enrich-legacy`,
+      { method: "POST", body: input },
+    ),
+  );
+}

@@ -184,6 +184,12 @@ const NETWORK: NavItem[] = [
     roles: ["ADMIN", "TERRITORY_COORDINATOR"],
   },
   {
+    title: "Location moves",
+    href: "/location-moves",
+    icon: MapPinned,
+    roles: ["ADMIN", "OPERATIONS_MANAGER", "TERRITORY_COORDINATOR"],
+  },
+  {
     title: "Support log",
     href: "/support",
     icon: HeadphonesIcon,
@@ -286,6 +292,12 @@ const INSIGHTS: NavItem[] = [
 ];
 
 const ADMIN: NavItem[] = [
+  {
+    title: "Evaluations",
+    href: "/irembo/evaluations",
+    icon: ClipboardList,
+    roles: ["ADMIN", "OPERATIONS_MANAGER"],
+  },
   {
     title: "Broadcasts",
     href: "/broadcasts",
@@ -413,8 +425,82 @@ export function getNavGroupsForRole(role: AppRole): NavGroup[] {
             title: "Agent portal",
             href: "/agent",
             icon: Users,
-            locked: true,
-            lockedReason: "Agent portal is not enabled yet",
+          },
+          {
+            title: "Evaluations",
+            href: "/agent/evaluations",
+            icon: Award,
+          },
+          {
+            title: "My visits",
+            href: "/agent/visits",
+            icon: ClipboardCheck,
+          },
+          {
+            title: "My attendance",
+            href: "/agent/attendance",
+            icon: CalendarCheck,
+          },
+          {
+            title: "Work location",
+            href: "/agent/location",
+            icon: MapPinned,
+          },
+          {
+            title: "App feedback",
+            href: "/app-feedback",
+            icon: MessageCircle,
+          },
+        ],
+      },
+    ];
+  }
+
+  if (role === "IREMBO_PARTNER") {
+    return [
+      {
+        id: "irembo",
+        label: "Irembo portal",
+        items: [
+          {
+            title: "Overview",
+            href: "/irembo",
+            icon: LayoutDashboard,
+          },
+          {
+            title: "Agents",
+            href: "/agents",
+            icon: Users,
+          },
+          {
+            title: "Visits",
+            href: "/visits",
+            icon: ClipboardCheck,
+          },
+          {
+            title: "Broadcasts",
+            href: "/broadcasts",
+            icon: Megaphone,
+          },
+          {
+            title: "Evaluations",
+            href: "/irembo/evaluations",
+            icon: Award,
+          },
+          {
+            title: "Training",
+            href: "/training",
+            icon: GraduationCap,
+          },
+          {
+            title: "Movements",
+            href: "/irembo/movements",
+            icon: MapPinned,
+          },
+          {
+            title: "Visit forms",
+            href: "/irembo/visit-forms",
+            icon: ClipboardList,
           },
           {
             title: "App feedback",
@@ -433,9 +519,9 @@ export function getNavGroupsForRole(role: AppRole): NavGroup[] {
     items: filterItems(group.items, effectiveRole),
   })).filter((group) => group.items.length > 0);
 
-  // Admin (and admin-equivalent roles): keep available pages in their sections
-  // and gather everything locked into a dedicated Coming soon section.
-  if (effectiveRole !== "ADMIN") {
+  // Admin (and Ops/MD via effectiveRole) and TCs: keep available pages in their
+  // sections and move locked items into a dedicated Coming soon section.
+  if (effectiveRole !== "ADMIN" && role !== "TERRITORY_COORDINATOR") {
     return visibleGroups;
   }
 
