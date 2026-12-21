@@ -33,6 +33,7 @@ import {
   type StockTransfer,
   type StockTransferItemDecision,
 } from "@/lib/api/stock";
+import { UserProfileLink } from "@/features/users/user-profile-link";
 import type { SessionUser } from "@/types";
 
 interface ReturnApplicationViewProps {
@@ -259,8 +260,16 @@ export function ReturnApplicationView({
               showIcon={false}
             />
             <p className="w-full text-muted-foreground">
-              From {transfer.fromUser?.name ?? "holder"} · Office desk{" "}
-              {transfer.toUser.name}
+              From{" "}
+              {transfer.fromUser ? (
+                <UserProfileLink
+                  userId={transfer.fromUser.id}
+                  name={transfer.fromUser.name}
+                />
+              ) : (
+                "holder"
+              )}{" "}
+              · Office desk {transfer.toUser.name}
             </p>
             {transfer.status === "pending" ? (
               <p className="w-full text-xs text-muted-foreground">
@@ -454,8 +463,16 @@ export function ReturnApplicationView({
             showIcon={false}
           />
           <p className="w-full text-muted-foreground">
-            From {transfer.fromUser?.name ?? "holder"} · Office desk{" "}
-            {transfer.toUser.name}
+            From{" "}
+            {transfer.fromUser ? (
+              <UserProfileLink
+                userId={transfer.fromUser.id}
+                name={transfer.fromUser.name}
+              />
+            ) : (
+              "holder"
+            )}{" "}
+            · Office desk {transfer.toUser.name}
           </p>
         </CardContent>
       </Card>
