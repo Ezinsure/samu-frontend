@@ -22,6 +22,7 @@ import {
   transferStatusTone,
   type StockTransfer,
 } from "@/lib/api/stock";
+import { UserProfileLink } from "@/features/users/user-profile-link";
 import { useAuth } from "@/lib/auth/auth-context";
 
 function decisionLabel(decision: string) {
@@ -184,7 +185,14 @@ export default function InventoryAssignmentDetailPage() {
                   From
                 </p>
                 <p className="font-medium">
-                  {transfer.fromUser?.name ?? "Warehouse"}
+                  {transfer.fromUser ? (
+                    <UserProfileLink
+                      userId={transfer.fromUser.id}
+                      name={transfer.fromUser.name}
+                    />
+                  ) : (
+                    "Warehouse"
+                  )}
                 </p>
                 <p className="text-muted-foreground">
                   {transfer.fromUser?.email ?? "Office stock"}
@@ -194,7 +202,12 @@ export default function InventoryAssignmentDetailPage() {
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">
                   Assignee
                 </p>
-                <p className="font-medium">{transfer.toUser.name}</p>
+                <p className="font-medium">
+                  <UserProfileLink
+                    userId={transfer.toUser.id}
+                    name={transfer.toUser.name}
+                  />
+                </p>
                 <p className="text-muted-foreground">{transfer.toUser.email}</p>
               </div>
               <div>
