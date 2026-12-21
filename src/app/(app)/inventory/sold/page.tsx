@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Download } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -24,6 +25,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { InventorySubnav } from "@/features/inventory/inventory-subnav";
+import { UserProfileLink } from "@/features/users/user-profile-link";
 import { roleLabelFor } from "@/lib/auth/session";
 import {
   getCoaEvidenceFileUrl,
@@ -61,6 +63,7 @@ function formatSoldAt(iso: string) {
 
 export default function InventorySoldPage() {
   const { user } = useAuth();
+  const searchParams = useSearchParams();
   const [types, setTypes] = useState<StockItemType[]>([]);
   const [holders, setHolders] = useState<StockHolderBreakdownRow[]>([]);
   const [report, setReport] = useState<StockSalesReport | null>(null);
@@ -78,7 +81,7 @@ export default function InventorySoldPage() {
   const { filters, applied, key, setFilters, setPage } = useListFilters({
     search: "",
     typeKey: "all",
-    holderUserId: "all",
+    holderUserId: searchParams.get("holderUserId") || "all",
     from: MONTH_TO_DATE.from,
     to: MONTH_TO_DATE.to,
   });
@@ -189,7 +192,11 @@ export default function InventorySoldPage() {
         cell: (row) =>
           row.seller ? (
             <div>
-              <p className="text-sm">{row.seller.name}</p>
+              <UserProfileLink
+                userId={row.seller.id}
+                name={row.seller.name}
+                className="text-sm"
+              />
               <p className="text-xs text-muted-foreground">
                 {roleLabelFor(row.seller.role as AppRole)}
               </p>
