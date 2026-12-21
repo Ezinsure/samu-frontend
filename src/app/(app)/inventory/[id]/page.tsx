@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AssignDialog } from "@/features/inventory/assign-dialog";
 import { EditUnitDialog } from "@/features/inventory/edit-unit-dialog";
 import { UnitHistoryPanels } from "@/features/inventory/unit-history";
+import { UserProfileLink } from "@/features/users/user-profile-link";
 import { toast } from "sonner";
 import {
   canManageStock,
@@ -119,9 +120,17 @@ export default function InventoryUnitPage() {
                   {formatUnitAttributes(unit.attributes) ?? "—"}
                 </Detail>
                 <Detail label="Holder">
-                  {unit.holder
-                    ? `${unit.holder.name} (${unit.holder.email})`
-                    : "Warehouse"}
+                  {unit.holder ? (
+                    <>
+                      <UserProfileLink
+                        userId={unit.holder.id}
+                        name={unit.holder.name}
+                      />
+                      {` (${unit.holder.email})`}
+                    </>
+                  ) : (
+                    "Warehouse"
+                  )}
                 </Detail>
                 <Detail label="Intake batch">
                   {unit.intakeBatch ? (
