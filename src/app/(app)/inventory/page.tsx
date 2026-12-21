@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { PackagePlus, Send } from "lucide-react";
 import { ErrorState } from "@/components/shared/error-state";
 import { FilterBar } from "@/components/shared/filter-bar";
@@ -275,22 +276,10 @@ export default function InventoryPage() {
               )
               .slice(0, HOLDER_PREVIEW_LIMIT)
               .map((row) => (
-                <button
+                <Link
                   key={row.holder.id}
-                  type="button"
-                  onClick={() =>
-                    setFilters({
-                      holderUserId:
-                        filters.holderUserId === row.holder.id
-                          ? "all"
-                          : row.holder.id,
-                    })
-                  }
-                  className={`rounded-[var(--radius-md)] border p-3 text-left transition-colors ${
-                    filters.holderUserId === row.holder.id
-                      ? "border-primary bg-primary/5"
-                      : "border-border hover:bg-muted/30"
-                  }`}
+                  href={`/users/${row.holder.id}?tab=stock`}
+                  className="rounded-[var(--radius-md)] border border-border p-3 text-left transition-colors hover:border-primary-600/50 hover:bg-muted/30"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -314,7 +303,7 @@ export default function InventoryPage() {
                       ? ` · ${row.pendingAssignments} pending handoff${row.pendingAssignments === 1 ? "" : "s"}`
                       : ""}
                   </p>
-                </button>
+                </Link>
               ))}
           </div>
         </div>

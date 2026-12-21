@@ -22,6 +22,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { UserProfileLink } from "@/features/users/user-profile-link";
 import { roleLabelFor } from "@/lib/auth/session";
 import type { StockHolderBreakdownRow } from "@/lib/api/stock";
 import { useListFilters } from "@/lib/hooks/use-list-filters";
@@ -150,7 +151,11 @@ export function HoldersBrowserSheet({
         header: "Holder",
         cell: (row) => (
           <div>
-            <p className="text-sm font-medium">{row.holder.name}</p>
+            <UserProfileLink
+              userId={row.holder.id}
+              name={row.holder.name}
+              className="text-sm"
+            />
             <p className="text-xs text-muted-foreground">
               {roleLabelFor(row.holder.role as AppRole)}
               {row.holder.workingDistrict
