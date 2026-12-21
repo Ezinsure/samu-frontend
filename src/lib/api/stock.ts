@@ -917,6 +917,18 @@ export function getHolderBreakdown(): Promise<StockHolderBreakdownRow[]> {
   return apiRequest<StockHolderBreakdownRow[]>("/stock/holders/breakdown");
 }
 
+export interface StockHolderOverview extends StockHolderBreakdownRow {
+  holder: StockHolderBreakdownRow["holder"] & { status?: string };
+  quantityBalances: StockQuantityBalanceRow[];
+}
+
+/** One holder's on-hand counts plus SIM quantity pools (Admin/Ops). */
+export function getHolderOverview(userId: string): Promise<StockHolderOverview> {
+  return apiRequest<StockHolderOverview>(
+    `/stock/holders/${encodeURIComponent(userId)}/overview`,
+  );
+}
+
 export function getHolderUnits(
   userId: string,
   query?: {
