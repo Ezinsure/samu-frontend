@@ -101,6 +101,27 @@ export function getUsers(query: UserQuery = {}): Promise<Paginated<ManagedUser>>
   return apiRequestList<ManagedUser>("/users", { query: { ...query } });
 }
 
+/** Admin/Ops profile payload for one account. */
+export async function getUser(id: string): Promise<ManagedUser> {
+  const result = await apiRequest<{ user: ManagedUser }>(userPath(id));
+  return result.user;
+}
+
+/**
+ * Destination for clicking a person.
+ * Agent logins open the existing network profile; everyone else opens `/users/[id]`.
+ */
+export function userProfileHref(user: {
+  id: string;
+  role?: AppRole | string;
+  agentId?: string | null;
+}): string {
+  if (user.role === "AGENT" && user.agentId) {
+    return `/agents/${encodeURIComponent(user.agentId)}`;
+  }
+  return `/users/${encodeURIComponent(user.id)}`;
+}
+
 /** Create an account; `invite` says whether the set-password email went out. */
 export function createUser(
   input: UserCreateInput,
