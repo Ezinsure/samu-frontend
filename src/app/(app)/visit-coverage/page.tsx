@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -94,7 +95,12 @@ export default function VisitCoveragePage() {
                     key={row.tcUserId}
                     className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm"
                   >
-                    <span>{row.tcName}</span>
+                    <Link
+                      href={`/users/${row.tcUserId}`}
+                      className="font-medium hover:underline"
+                    >
+                      {row.tcName}
+                    </Link>
                     <span>
                       {row.visited}/{row.total} ({row.coveragePct}%)
                     </span>
