@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 import { FilterBar } from "@/components/shared/filter-bar";
 import {
@@ -40,6 +41,7 @@ const CONFIRMATION_OPTIONS: FilterOption[] = [
 
 export default function VisitsPage() {
   const { user } = useAuth();
+  const searchParams = useSearchParams();
   const canCapture = canCaptureVisits(user);
   const isTc = user?.role === "TERRITORY_COORDINATOR";
   const isIrembo = user?.role === "IREMBO_PARTNER";
@@ -49,7 +51,7 @@ export default function VisitsPage() {
     validation: "all",
     confirmation: "all",
     purpose: "all",
-    tcUserId: "all",
+    tcUserId: searchParams.get("tcUserId") || "all",
   });
 
   const options = useUserData(() => getVisitFilterOptions(), "visit-options");

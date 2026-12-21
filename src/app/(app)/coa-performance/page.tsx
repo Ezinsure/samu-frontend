@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { DocumentViewer } from "@/components/shared/document-viewer";
@@ -157,6 +158,7 @@ function collectiveMetricSummary(report: AdminCoaMonthReport) {
 
 export default function AdminCoaPerformancePage() {
   const { user } = useAuth();
+  const searchParams = useSearchParams();
   const isAdmin =
     user?.role === "ADMIN" || user?.role === "OPERATIONS_MANAGER";
 
@@ -213,6 +215,31 @@ export default function AdminCoaPerformancePage() {
   useEffect(() => {
     if (isAdmin) void load();
   }, [isAdmin, load]);
+
+  /** Open a COA from `/users/[id]` or another deep link (`?coaId=`). */
+  useEffect(() => {
+    const coaId = searchParams.get("coaId");
+    if (!isAdmin || !coaId) return;
+    let cancelled = false;
+    setDetailLoading(true);
+    void getAdminCoaDetail(coaId, month)
+      .then((data) => {
+        if (!cancelled) setDetail(data);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          toast.error("Could not load COA detail", {
+            description: err instanceof Error ? err.message : undefined,
+          });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setDetailLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin, month, searchParams]);
 
   const overview = useMemo(() => {
     if (!report) return null;
