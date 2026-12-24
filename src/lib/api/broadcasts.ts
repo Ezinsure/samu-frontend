@@ -18,6 +18,7 @@ export type AudiencePresetKey =
   | "coa_at_risk"
   | "coa_below_percent"
   | "coa_above_percent"
+  | "coa_percent_range"
   | "active_tcs"
   | "active_admins"
   | "certified_agents"
@@ -29,9 +30,9 @@ export type AudiencePresetGroup = "performance" | "roles" | "directory";
 export interface AudienceFilter {
   preset: AudiencePresetKey;
   userIds?: string[];
-  /** Overall COA % strictly below this (coa_below_percent). */
+  /** Overall COA % strictly below this (coa_below_percent), or inclusive upper bound (coa_percent_range). */
   maxPercent?: number;
-  /** Overall COA % strictly above this (coa_above_percent). */
+  /** Overall COA % strictly above this (coa_above_percent), or inclusive lower bound (coa_percent_range). */
   minPercent?: number;
 }
 
@@ -48,6 +49,7 @@ export interface AudiencePresetMeta {
   needsMonth: boolean;
   allowsUserPick: boolean;
   needsPercentThreshold?: boolean;
+  percentBound?: "below" | "above" | "range";
   group?: AudiencePresetGroup;
 }
 
@@ -96,6 +98,8 @@ export interface BroadcastAttachment {
   createdAt: string;
 }
 
+export type BroadcastHeaderImageMode = "none" | "holiday" | "custom";
+
 export interface BroadcastCampaign {
   id: string;
   subject: string;
@@ -106,6 +110,8 @@ export interface BroadcastCampaign {
   month: string;
   periodType?: BroadcastPeriodType;
   week?: string;
+  headerImageMode?: BroadcastHeaderImageMode;
+  headerImage?: BroadcastAttachment;
   status: BroadcastCampaignStatus;
   totalRecipients: number;
   sentCount: number;
@@ -197,6 +203,8 @@ export function previewBroadcast(
     bodyTemplate: string;
     audienceFilter?: AudienceFilter;
     previewUserId?: string;
+    headerImageMode?: BroadcastHeaderImageMode;
+    headerImageId?: string;
   },
 ): Promise<BroadcastPreview> {
   return apiRequest<BroadcastPreview>("/broadcasts/preview", {
@@ -225,6 +233,8 @@ export function createBroadcast(
     templateKey?: string;
     audienceFilter: AudienceFilter;
     attachmentIds?: string[];
+    headerImageMode?: BroadcastHeaderImageMode;
+    headerImageId?: string;
     previewUserId?: string;
     sendNow?: boolean;
   },
@@ -295,6 +305,15 @@ export function audienceFilterLabel(
     }
     if (preset === "coa_above_percent" && f.minPercent != null) {
       return `${meta.label} (> ${f.minPercent}%)`;
+    }
+    if (
+      preset === "coa_percent_range" &&
+      f.minPercent != null &&
+      f.maxPercent != null
+    ) {
+      return f.minPercent === f.maxPercent
+        ? `${meta.label} (${f.minPercent}%)`
+        : `${meta.label} (${f.minPercent}%–${f.maxPercent}%)`;
     }
     return meta.label;
   }
