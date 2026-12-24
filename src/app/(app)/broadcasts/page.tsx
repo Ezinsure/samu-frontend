@@ -97,13 +97,6 @@ function currentMonth(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
-/** Closed/reporting month — typical default when sending a monthly performance email. */
-function previousMonth(): string {
-  const now = new Date();
-  const d = new Date(Date.UTC(now.getFullYear(), now.getMonth() - 1, 1));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-}
-
 function currentIsoWeek(): string {
   const now = new Date();
   const target = new Date(
@@ -134,10 +127,6 @@ function formatWeekLabel(value: string): string {
   const match = /^(\d{4})-W(\d{2})$/.exec(value);
   if (!match) return value;
   return `ISO week ${Number(match[2])} · ${match[1]}`;
-}
-
-function defaultMonthForTemplate(template: BroadcastEmailTemplate): string {
-  return template.category === "general" ? currentMonth() : previousMonth();
 }
 
 function defaultPeriodTypeForTemplate(
@@ -201,7 +190,7 @@ export default function BroadcastsPage() {
 
   const [periodType, setPeriodType] =
     useState<BroadcastPeriodType>("month");
-  const [month, setMonth] = useState(previousMonth);
+  const [month, setMonth] = useState(currentMonth);
   const [week, setWeek] = useState(currentIsoWeek);
   const [templateKey, setTemplateKey] = useState("monthly_coa_performance");
   const [templateCategory, setTemplateCategory] = useState<
@@ -318,7 +307,7 @@ export default function BroadcastsPage() {
     setBodyTemplate(template.body);
     setPreset(template.suggestedAudience);
     setPeriodType(defaultPeriodTypeForTemplate(template));
-    setMonth(defaultMonthForTemplate(template));
+    setMonth(currentMonth());
     if (template.key === "weekly_performance_reminder") {
       setWeek(currentIsoWeek());
     }
@@ -395,7 +384,7 @@ export default function BroadcastsPage() {
         setSubject(starter.subject);
         setBodyTemplate(starter.body);
         setPreset(starter.suggestedAudience);
-        setMonth(defaultMonthForTemplate(starter));
+        setMonth(currentMonth());
       }
     } catch (err) {
       toast.error("Could not load broadcast tools", {
