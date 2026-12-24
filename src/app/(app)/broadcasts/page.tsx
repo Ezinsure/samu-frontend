@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
@@ -41,6 +42,7 @@ import {
   type BroadcastCampaign,
   type BroadcastDelivery,
   type BroadcastEmailTemplate,
+  type BroadcastHeaderImageMode,
   type BroadcastMeta,
   type BroadcastPreview,
   type BroadcastSelectableUser,
@@ -58,6 +60,20 @@ const ALLOWED_BROADCAST_ATTACHMENT_TYPES = new Set([
   "image/png",
   "image/webp",
 ]);
+const ALLOWED_HEADER_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+
+function headerImageLabel(
+  mode: BroadcastHeaderImageMode | undefined,
+  customName?: string,
+): string {
+  if (mode === "holiday") return "Holiday banner";
+  if (mode === "custom") return customName ? `Custom · ${customName}` : "Custom header image";
+  return "No header image";
+}
 
 function formatAttachmentSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -191,6 +207,13 @@ export default function BroadcastsPage() {
   const [minPercent, setMinPercent] = useState(80);
   const [attachments, setAttachments] = useState<BroadcastAttachment[]>([]);
   const [attachmentUploading, setAttachmentUploading] = useState(false);
+  const [headerImageMode, setHeaderImageMode] =
+    useState<BroadcastHeaderImageMode>("none");
+  const [headerImage, setHeaderImage] = useState<BroadcastAttachment | null>(
+    null,
+  );
+  const [headerPreviewUrl, setHeaderPreviewUrl] = useState<string | null>(null);
+  const [headerUploading, setHeaderUploading] = useState(false);
 
   const [audience, setAudience] = useState<AudienceResolveResult | null>(null);
   const [audienceLoading, setAudienceLoading] = useState(false);
@@ -289,6 +312,9 @@ export default function BroadcastsPage() {
     }
     if (template.suggestedAudience !== "selected_users") {
       setSelectedUserIds([]);
+    }
+    if (template.key.startsWith("holiday_")) {
+      setHeaderImageMode("holiday");
     }
     setPreview(null);
     setPendingTemplate(null);
@@ -490,11 +516,29 @@ export default function BroadcastsPage() {
     );
   }
 
+  function headerRequestFields() {
+    return {
+      headerImageMode,
+      ...(headerImageMode === "custom" && headerImage
+        ? { headerImageId: headerImage.id }
+        : {}),
+    };
+  }
+
+  function assertHeaderReady(): boolean {
+    if (headerImageMode === "custom" && !headerImage) {
+      toast.error("Upload a custom header image, or choose another header option");
+      return false;
+    }
+    return true;
+  }
+
   async function onPreview() {
     if (subject.trim().length < 3 || bodyTemplate.trim().length < 10) {
       toast.error("Add a subject and email body before previewing");
       return;
     }
+    if (!assertHeaderReady()) return;
     setBusy(true);
     try {
       const data = await previewBroadcast({
@@ -503,6 +547,7 @@ export default function BroadcastsPage() {
         bodyTemplate: bodyTemplate.trim(),
         audienceFilter,
         previewUserId,
+        ...headerRequestFields(),
       });
       setPreview(data);
       setPreviewUserId(data.recipient.id);
@@ -525,6 +570,7 @@ export default function BroadcastsPage() {
       toast.error("Subject and body are required");
       return;
     }
+    if (!assertHeaderReady()) return;
     setSendConfirmOpen(true);
   }
 
@@ -572,6 +618,49 @@ export default function BroadcastsPage() {
     setAttachments((prev) => prev.filter((a) => a.id !== id));
   }
 
+  function clearHeaderPreviewUrl() {
+    setHeaderPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+  }
+
+  async function onUploadHeaderImage(files: FileList | null) {
+    const file = files?.[0];
+    if (!file) return;
+    if (file.type && !ALLOWED_HEADER_IMAGE_TYPES.has(file.type)) {
+      toast.error("Header image must be a JPEG, PNG, or WebP file");
+      return;
+    }
+    if (file.size <= 0 || file.size > MAX_BROADCAST_ATTACHMENT_BYTES) {
+      toast.error("Header image must be under 10 MB");
+      return;
+    }
+    setHeaderUploading(true);
+    try {
+      const result = await uploadBroadcastAttachment(file);
+      if (!result.ok) {
+        toast.error("Could not upload header image", {
+          description: result.error,
+        });
+        return;
+      }
+      clearHeaderPreviewUrl();
+      setHeaderImage(result.data);
+      setHeaderPreviewUrl(URL.createObjectURL(file));
+      setHeaderImageMode("custom");
+      setPreview(null);
+    } finally {
+      setHeaderUploading(false);
+    }
+  }
+
+  function removeHeaderImage() {
+    clearHeaderPreviewUrl();
+    setHeaderImage(null);
+    setPreview(null);
+  }
+
   async function confirmSend() {
     setBusy(true);
     const result = await createBroadcast({
@@ -581,6 +670,7 @@ export default function BroadcastsPage() {
       templateKey,
       audienceFilter,
       attachmentIds: attachments.map((a) => a.id),
+      ...headerRequestFields(),
       previewUserId,
       sendNow: true,
     });
@@ -591,6 +681,9 @@ export default function BroadcastsPage() {
     }
     setSendConfirmOpen(false);
     setAttachments([]);
+    setHeaderImageMode("none");
+    setHeaderImage(null);
+    clearHeaderPreviewUrl();
     toast.success(
       `Campaign queued for ${result.data.totalRecipients} recipient${result.data.totalRecipients === 1 ? "" : "s"}`,
     );
@@ -1174,6 +1267,99 @@ export default function BroadcastsPage() {
                     </p>
                   </div>
 
+                  <div className="space-y-3">
+                    <div>
+                      <Label>Header image</Label>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Optional banner shown in the email under the SAMU
+                        header. Recipients see it in the message itself, not as
+                        a separate download.
+                      </p>
+                    </div>
+                    <RadioGroup
+                      value={headerImageMode}
+                      onValueChange={(value) => {
+                        setHeaderImageMode(value as BroadcastHeaderImageMode);
+                        setPreview(null);
+                      }}
+                      className="gap-2"
+                    >
+                      <label className="flex items-center gap-2 text-sm">
+                        <RadioGroupItem value="none" id="header-none" />
+                        No header image
+                      </label>
+                      <label className="flex items-center gap-2 text-sm">
+                        <RadioGroupItem value="holiday" id="header-holiday" />
+                        Holiday banner
+                      </label>
+                      <label className="flex items-center gap-2 text-sm">
+                        <RadioGroupItem value="custom" id="header-custom" />
+                        Custom image
+                      </label>
+                    </RadioGroup>
+                    {headerImageMode === "holiday" ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src="/email/holiday-header.png"
+                        alt="Holiday banner preview"
+                        className="w-full rounded-md border border-border"
+                      />
+                    ) : null}
+                    {headerImageMode === "custom" ? (
+                      <div className="space-y-2">
+                        <Input
+                          id="broadcast-header-image"
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          disabled={headerUploading || busy}
+                          onChange={(e) => {
+                            void onUploadHeaderImage(e.target.files);
+                            e.target.value = "";
+                          }}
+                        />
+                        {headerUploading ? (
+                          <p className="text-xs text-muted-foreground">
+                            Uploading header image…
+                          </p>
+                        ) : null}
+                        {headerImage ? (
+                          <div className="space-y-2">
+                            {headerPreviewUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={headerPreviewUrl}
+                                alt={headerImage.fileName}
+                                className="w-full rounded-md border border-border"
+                              />
+                            ) : null}
+                            <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted/20 px-2.5 py-1.5 text-sm">
+                              <span className="min-w-0 truncate">
+                                {headerImage.fileName}
+                                <span className="ml-2 text-xs text-muted-foreground">
+                                  {formatAttachmentSize(headerImage.sizeBytes)}
+                                </span>
+                              </span>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                disabled={busy}
+                                onClick={() => removeHeaderImage()}
+                              >
+                                Remove
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-muted-foreground">
+                            JPEG, PNG, or WebP, max 10 MB. This does not count
+                            toward the attachment limit.
+                          </p>
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <Label htmlFor="broadcast-attachments">Attachments</Label>
@@ -1234,7 +1420,7 @@ export default function BroadcastsPage() {
                     <Button
                       type="button"
                       variant="secondary"
-                      disabled={busy || attachmentUploading}
+                      disabled={busy || attachmentUploading || headerUploading}
                       onClick={() => void onPreview()}
                     >
                       Preview email
@@ -1244,6 +1430,7 @@ export default function BroadcastsPage() {
                       disabled={
                         busy ||
                         attachmentUploading ||
+                        headerUploading ||
                         (audience?.count ?? 0) === 0
                       }
                       onClick={() => onSend()}
@@ -1438,6 +1625,21 @@ export default function BroadcastsPage() {
                   </div>
                 </details>
 
+                {detailCampaign.headerImageMode &&
+                detailCampaign.headerImageMode !== "none" ? (
+                  <div className="rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                      Header image
+                    </p>
+                    <p className="mt-1">
+                      {headerImageLabel(
+                        detailCampaign.headerImageMode,
+                        detailCampaign.headerImage?.fileName,
+                      )}
+                    </p>
+                  </div>
+                ) : null}
+
                 {(detailCampaign.attachments?.length ?? 0) > 0 ? (
                   <div className="rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
                     <p className="text-xs uppercase tracking-wide text-muted-foreground">
@@ -1582,6 +1784,16 @@ export default function BroadcastsPage() {
               </p>
               <p className="mt-1 font-medium leading-snug">{subject.trim()}</p>
             </div>
+            {headerImageMode !== "none" ? (
+              <div className="rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                  Header image
+                </p>
+                <p className="mt-1">
+                  {headerImageLabel(headerImageMode, headerImage?.fileName)}
+                </p>
+              </div>
+            ) : null}
             {attachments.length > 0 ? (
               <div className="rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">

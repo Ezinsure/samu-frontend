@@ -96,6 +96,8 @@ export interface BroadcastAttachment {
   createdAt: string;
 }
 
+export type BroadcastHeaderImageMode = "none" | "holiday" | "custom";
+
 export interface BroadcastCampaign {
   id: string;
   subject: string;
@@ -106,6 +108,8 @@ export interface BroadcastCampaign {
   month: string;
   periodType?: BroadcastPeriodType;
   week?: string;
+  headerImageMode?: BroadcastHeaderImageMode;
+  headerImage?: BroadcastAttachment;
   status: BroadcastCampaignStatus;
   totalRecipients: number;
   sentCount: number;
@@ -197,6 +201,8 @@ export function previewBroadcast(
     bodyTemplate: string;
     audienceFilter?: AudienceFilter;
     previewUserId?: string;
+    headerImageMode?: BroadcastHeaderImageMode;
+    headerImageId?: string;
   },
 ): Promise<BroadcastPreview> {
   return apiRequest<BroadcastPreview>("/broadcasts/preview", {
@@ -225,6 +231,8 @@ export function createBroadcast(
     templateKey?: string;
     audienceFilter: AudienceFilter;
     attachmentIds?: string[];
+    headerImageMode?: BroadcastHeaderImageMode;
+    headerImageId?: string;
     previewUserId?: string;
     sendNow?: boolean;
   },
