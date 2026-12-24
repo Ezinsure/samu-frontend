@@ -6,6 +6,11 @@ import { DataTable, type DataTableColumn } from "@/components/shared/data-table"
 import { PageHeader } from "@/components/shared/page-header";
 import { PermissionDenied } from "@/components/shared/permission-denied";
 import { StatusBadge, type StatusTone } from "@/components/shared/status-badge";
+import {
+  clampPercent,
+  isValidPercent,
+  PercentAudienceControl,
+} from "@/features/broadcasts/percent-audience-control";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -205,6 +210,8 @@ export default function BroadcastsPage() {
   const [userSearch, setUserSearch] = useState("");
   const [maxPercent, setMaxPercent] = useState(50);
   const [minPercent, setMinPercent] = useState(80);
+  const [rangeMinPercent, setRangeMinPercent] = useState(5);
+  const [rangeMaxPercent, setRangeMaxPercent] = useState(10);
   const [attachments, setAttachments] = useState<BroadcastAttachment[]>([]);
   const [attachmentUploading, setAttachmentUploading] = useState(false);
   const [headerImageMode, setHeaderImageMode] =
@@ -339,10 +346,20 @@ export default function BroadcastsPage() {
       ...(preset === "selected_users"
         ? { userIds: selectedUserIds }
         : {}),
-      ...(preset === "coa_below_percent" ? { maxPercent } : {}),
-      ...(preset === "coa_above_percent" ? { minPercent } : {}),
+      ...(preset === "coa_below_percent"
+        ? { maxPercent: clampPercent(maxPercent) }
+        : {}),
+      ...(preset === "coa_above_percent"
+        ? { minPercent: clampPercent(minPercent) }
+        : {}),
+      ...(preset === "coa_percent_range"
+        ? {
+            minPercent: clampPercent(rangeMinPercent),
+            maxPercent: clampPercent(rangeMaxPercent),
+          }
+        : {}),
     }),
-    [preset, selectedUserIds, maxPercent, minPercent],
+    [preset, selectedUserIds, maxPercent, minPercent, rangeMinPercent, rangeMaxPercent],
   );
 
   const filteredDirectory = useMemo(() => {
@@ -441,10 +458,12 @@ export default function BroadcastsPage() {
       return;
     }
     if (
-      (preset === "coa_below_percent" &&
-        (maxPercent < 0 || maxPercent > 100 || Number.isNaN(maxPercent))) ||
-      (preset === "coa_above_percent" &&
-        (minPercent < 0 || minPercent > 100 || Number.isNaN(minPercent)))
+      (preset === "coa_below_percent" && !isValidPercent(maxPercent)) ||
+      (preset === "coa_above_percent" && !isValidPercent(minPercent)) ||
+      (preset === "coa_percent_range" &&
+        (!isValidPercent(rangeMinPercent) ||
+          !isValidPercent(rangeMaxPercent) ||
+          rangeMinPercent > rangeMaxPercent))
     ) {
       setAudience({ count: 0, sample: [] });
       return;
@@ -483,6 +502,8 @@ export default function BroadcastsPage() {
     selectedUserIds.length,
     maxPercent,
     minPercent,
+    rangeMinPercent,
+    rangeMaxPercent,
   ]);
 
   if (user && !canManage) return <PermissionDenied />;
@@ -1070,52 +1091,49 @@ export default function BroadcastsPage() {
                     </p>
                   </div>
 
-                  {preset === "coa_below_percent" ? (
-                    <div className="space-y-1.5">
-                      <Label htmlFor="broadcast-max-percent">
-                        Overall performance below (%)
-                      </Label>
-                      <Input
-                        id="broadcast-max-percent"
-                        type="number"
-                        min={0}
-                        max={100}
-                        step={1}
-                        value={maxPercent}
-                        onChange={(e) => {
-                          setMaxPercent(Number(e.target.value));
-                          setPreview(null);
-                        }}
-                      />
-                      <p className="text-xs text-muted-foreground">
-                        Includes COAs whose overall % for the selected period is
-                        strictly less than this value.
-                      </p>
-                    </div>
-                  ) : null}
-
-                  {preset === "coa_above_percent" ? (
-                    <div className="space-y-1.5">
-                      <Label htmlFor="broadcast-min-percent">
-                        Overall performance above (%)
-                      </Label>
-                      <Input
-                        id="broadcast-min-percent"
-                        type="number"
-                        min={0}
-                        max={100}
-                        step={1}
-                        value={minPercent}
-                        onChange={(e) => {
-                          setMinPercent(Number(e.target.value));
-                          setPreview(null);
-                        }}
-                      />
-                      <p className="text-xs text-muted-foreground">
-                        Includes COAs whose overall % for the selected period is
-                        strictly greater than this value.
-                      </p>
-                    </div>
+                  {preset === "coa_below_percent" ||
+                  preset === "coa_above_percent" ||
+                  preset === "coa_percent_range" ? (
+                    <PercentAudienceControl
+                      mode={
+                        preset === "coa_percent_range"
+                          ? "range"
+                          : preset === "coa_below_percent"
+                            ? "below"
+                            : "above"
+                      }
+                      minPercent={
+                        preset === "coa_percent_range"
+                          ? rangeMinPercent
+                          : minPercent
+                      }
+                      maxPercent={
+                        preset === "coa_percent_range"
+                          ? rangeMaxPercent
+                          : maxPercent
+                      }
+                      onMinPercentChange={(next) => {
+                        if (preset === "coa_percent_range") {
+                          setRangeMinPercent(next);
+                        } else {
+                          setMinPercent(next);
+                        }
+                        setPreview(null);
+                      }}
+                      onMaxPercentChange={(next) => {
+                        if (preset === "coa_percent_range") {
+                          setRangeMaxPercent(next);
+                        } else {
+                          setMaxPercent(next);
+                        }
+                        setPreview(null);
+                      }}
+                      monthLabel={
+                        activePreset?.needsMonth
+                          ? formatMonthLabel(month)
+                          : undefined
+                      }
+                    />
                   ) : null}
 
                   {preset === "selected_users" ? (
@@ -1766,8 +1784,7 @@ export default function BroadcastsPage() {
                 {(audience?.count ?? 0) === 1 ? "" : "s"}
               </span>{" "}
               (
-              {activePreset?.label ??
-                audienceFilterLabel(audienceFilter, meta?.audiencePresets)}
+              {audienceFilterLabel(audienceFilter, meta?.audiencePresets)}
               ). Messages are delivered through the outbox in batches.
             </DialogDescription>
           </DialogHeader>
