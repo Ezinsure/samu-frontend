@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { PageHeader } from "@/components/shared/page-header";
@@ -33,6 +35,7 @@ import {
   type BroadcastPeriodType,
   createBroadcast,
   downloadBroadcastDeliveriesCsv,
+  getBroadcast,
   getBroadcastMeta,
   listBroadcastDeliveries,
   listBroadcastUsers,
@@ -188,6 +191,8 @@ function insertAtCursor(
 
 export default function BroadcastsPage() {
   const { user } = useAuth();
+  const searchParams = useSearchParams();
+  const campaignFromQuery = searchParams.get("campaign");
   const canManage = canManageBroadcasts(user);
 
   const [tab, setTab] = useState("compose");
@@ -445,6 +450,32 @@ export default function BroadcastsPage() {
   useEffect(() => {
     if (canManage && tab === "history") void loadHistory();
   }, [canManage, tab, loadHistory]);
+
+  useEffect(() => {
+    if (!canManage || !campaignFromQuery) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const campaign = await getBroadcast(campaignFromQuery);
+        if (cancelled) return;
+        setTab("history");
+        setDetailCampaign(campaign);
+        setSelectedDelivery(null);
+        setDeliveryPage(1);
+        setDetailOpen(true);
+        await loadDeliveries(campaign.id, 1);
+      } catch (err) {
+        if (!cancelled) {
+          toast.error("Could not open that broadcast", {
+            description: err instanceof Error ? err.message : undefined,
+          });
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [canManage, campaignFromQuery, loadDeliveries]);
 
   useEffect(() => {
     if (!canManage || !meta) return;
@@ -860,7 +891,14 @@ export default function BroadcastsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Broadcasts"
-        description="Draft personalized emails with placeholders, choose a scalable audience, preview exactly what recipients will see, then review delivery history."
+        description="Draft personalized emails with placeholders, choose a scalable audience, preview exactly what recipients will see, then review delivery history. Admins are notified in-app when a campaign is queued or finishes."
+        actions={
+          user?.role === "ADMIN" || user?.role === "OPERATIONS_MANAGER" ? (
+            <Button type="button" variant="secondary" asChild>
+              <Link href="/settings">Alert settings</Link>
+            </Button>
+          ) : undefined
+        }
       />
 
       <Tabs value={tab} onValueChange={setTab} className="space-y-5">

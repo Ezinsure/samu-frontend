@@ -540,6 +540,8 @@ export interface SystemSettings {
   tcComplianceYellow: number;
   monthlyReportDueDay: number;
   kpiTargets: Record<string, number>;
+  broadcastNotifyEmails: string[];
+  broadcastEmailAdminAccounts: boolean;
 }
 
 export interface SessionUser {

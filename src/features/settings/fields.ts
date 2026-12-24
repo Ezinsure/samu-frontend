@@ -98,6 +98,18 @@ export interface SettingsDraft {
   numbers: Record<NumericSettingKey, string>;
   kpiTargets: Record<string, string>;
   smsTemplates: Record<string, string>;
+  broadcastNotifyEmails: string[];
+  broadcastEmailAdminAccounts: boolean;
+}
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function normalizeBroadcastEmail(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+export function isBroadcastEmail(value: string): boolean {
+  return EMAIL_PATTERN.test(normalizeBroadcastEmail(value));
 }
 
 const NUMERIC_KEYS = SETTINGS_SECTIONS.flatMap((section) =>
@@ -113,6 +125,8 @@ export function toDraft(settings: SystemSettingsView): SettingsDraft {
       Object.entries(settings.kpiTargets).map(([k, v]) => [k, String(v)]),
     ),
     smsTemplates: { ...settings.smsTemplates },
+    broadcastNotifyEmails: [...(settings.broadcastNotifyEmails ?? [])],
+    broadcastEmailAdminAccounts: Boolean(settings.broadcastEmailAdminAccounts),
   };
 }
 
@@ -154,6 +168,17 @@ export function draftToPatch(
     if (!text.trim()) return { ok: false, error: `SMS template "${id}" cannot be empty.` };
   }
   patch.smsTemplates = draft.smsTemplates;
+
+  if (draft.broadcastNotifyEmails.length > 20) {
+    return { ok: false, error: "Add at most 20 broadcast alert emails." };
+  }
+  for (const email of draft.broadcastNotifyEmails) {
+    if (!isBroadcastEmail(email)) {
+      return { ok: false, error: `“${email}” is not a valid email address.` };
+    }
+  }
+  patch.broadcastNotifyEmails = draft.broadcastNotifyEmails.map(normalizeBroadcastEmail);
+  patch.broadcastEmailAdminAccounts = draft.broadcastEmailAdminAccounts;
 
   return { ok: true, patch: patch as Partial<SystemSettingsView> };
 }
