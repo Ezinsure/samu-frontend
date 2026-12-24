@@ -7,6 +7,7 @@ import { FormField } from "@/components/shared/form-field";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -17,6 +18,8 @@ import {
 import {
   SETTINGS_SECTIONS,
   draftToPatch,
+  isBroadcastEmail,
+  normalizeBroadcastEmail,
   toDraft,
   type NumericSettingKey,
   type SettingsDraft,
@@ -35,12 +38,40 @@ export function SettingsForm({ settings, editable, onSaved }: SettingsFormProps)
   // Seeded from the server; the page remounts this form after every reload.
   const [draft, setDraft] = useState<SettingsDraft>(() => toDraft(settings));
   const [saving, setSaving] = useState(false);
+  const [emailInput, setEmailInput] = useState("");
+  const [emailError, setEmailError] = useState<string | null>(null);
 
   function setNumber(key: NumericSettingKey, value: string) {
     setDraft((current) => ({
       ...current,
       numbers: { ...current.numbers, [key]: value },
     }));
+  }
+
+  function addBroadcastEmail() {
+    const email = normalizeBroadcastEmail(emailInput);
+    if (!email) {
+      setEmailError("Enter an email address.");
+      return;
+    }
+    if (!isBroadcastEmail(email)) {
+      setEmailError("Enter a valid email address.");
+      return;
+    }
+    if (draft.broadcastNotifyEmails.includes(email)) {
+      setEmailError("That address is already on the list.");
+      return;
+    }
+    if (draft.broadcastNotifyEmails.length >= 20) {
+      setEmailError("You can add at most 20 alert emails.");
+      return;
+    }
+    setDraft((current) => ({
+      ...current,
+      broadcastNotifyEmails: [...current.broadcastNotifyEmails, email],
+    }));
+    setEmailInput("");
+    setEmailError(null);
   }
 
   async function handleSubmit(event: React.FormEvent) {
@@ -71,7 +102,7 @@ export function SettingsForm({ settings, editable, onSaved }: SettingsFormProps)
         title="Settings"
         description={
           editable
-            ? "System thresholds, KPI targets and SMS templates."
+            ? "System thresholds, KPI targets, SMS templates, and broadcast alerts."
             : "Read-only view — only an Admin can change settings."
         }
         actions={
@@ -152,6 +183,112 @@ export function SettingsForm({ settings, editable, onSaved }: SettingsFormProps)
               />
             </FormField>
           ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Broadcast alerts</CardTitle>
+          <p className="text-sm text-foreground-secondary">
+            Active admins always get an in-app notification when a broadcast is
+            queued, completed, or fails. Add extra emails here if those alerts
+            should also arrive by email.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <label className="flex items-start gap-3 text-sm">
+            <Checkbox
+              checked={draft.broadcastEmailAdminAccounts}
+              disabled={!editable}
+              onCheckedChange={(checked) =>
+                setDraft((current) => ({
+                  ...current,
+                  broadcastEmailAdminAccounts: checked === true,
+                }))
+              }
+              className="mt-0.5"
+            />
+            <span>
+              <span className="block font-medium">
+                Also email active admin accounts
+              </span>
+              <span className="mt-0.5 block text-xs text-foreground-secondary">
+                Sends the same alert to every active Admin login email.
+              </span>
+            </span>
+          </label>
+
+          <FormField
+            label="Additional alert emails"
+            htmlFor="broadcast-alert-email"
+            error={emailError}
+            hint="Press Enter or Add. Up to 20 addresses."
+          >
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input
+                id="broadcast-alert-email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                disabled={!editable}
+                value={emailInput}
+                placeholder="alerts@solektra.rw"
+                onChange={(event) => {
+                  setEmailInput(event.target.value);
+                  if (emailError) setEmailError(null);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addBroadcastEmail();
+                  }
+                }}
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={!editable}
+                onClick={() => addBroadcastEmail()}
+              >
+                Add
+              </Button>
+            </div>
+          </FormField>
+
+          {draft.broadcastNotifyEmails.length === 0 ? (
+            <p className="rounded-md border border-dashed border-border px-3 py-4 text-sm text-foreground-secondary">
+              No extra alert emails yet. In-app admin notifications still fire.
+            </p>
+          ) : (
+            <ul className="space-y-1.5">
+              {draft.broadcastNotifyEmails.map((email) => (
+                <li
+                  key={email}
+                  className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted/20 px-2.5 py-1.5 text-sm"
+                >
+                  <span className="min-w-0 truncate">{email}</span>
+                  {editable ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() =>
+                        setDraft((current) => ({
+                          ...current,
+                          broadcastNotifyEmails:
+                            current.broadcastNotifyEmails.filter(
+                              (item) => item !== email,
+                            ),
+                        }))
+                      }
+                    >
+                      Remove
+                    </Button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
         </CardContent>
       </Card>
 
