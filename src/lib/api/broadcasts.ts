@@ -112,6 +112,7 @@ export interface BroadcastCampaign {
   week?: string;
   headerImageMode?: BroadcastHeaderImageMode;
   headerImage?: BroadcastAttachment;
+  ccEmails?: string[];
   status: BroadcastCampaignStatus;
   totalRecipients: number;
   sentCount: number;
@@ -236,6 +237,7 @@ export function createBroadcast(
     headerImageMode?: BroadcastHeaderImageMode;
     headerImageId?: string;
     previewUserId?: string;
+    ccEmails?: string[];
     sendNow?: boolean;
   },
 ): Promise<MutationResult<BroadcastCampaign>> {
