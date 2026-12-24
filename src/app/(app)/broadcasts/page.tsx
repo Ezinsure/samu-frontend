@@ -92,6 +92,17 @@ function formatAttachmentSize(bytes: number): string {
 const selectClass =
   "h-10 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary-600";
 
+const MAX_BROADCAST_CC_EMAILS = 10;
+const CC_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function normalizeCcEmail(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+function isCcEmail(value: string): boolean {
+  return CC_EMAIL_PATTERN.test(normalizeCcEmail(value));
+}
+
 function currentMonth(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
@@ -215,6 +226,9 @@ export default function BroadcastsPage() {
   );
   const [headerPreviewUrl, setHeaderPreviewUrl] = useState<string | null>(null);
   const [headerUploading, setHeaderUploading] = useState(false);
+  const [ccEmails, setCcEmails] = useState<string[]>([]);
+  const [ccInput, setCcInput] = useState("");
+  const [ccError, setCcError] = useState<string | null>(null);
 
   const [audience, setAudience] = useState<AudienceResolveResult | null>(null);
   const [audienceLoading, setAudienceLoading] = useState(false);
@@ -612,7 +626,49 @@ export default function BroadcastsPage() {
       return;
     }
     if (!assertHeaderReady()) return;
+    if (ccInput.trim()) {
+      toast.error("Add the CC address, or clear the CC field, before sending");
+      return;
+    }
     setSendConfirmOpen(true);
+  }
+
+  function addCcEmail() {
+    const parts = ccInput
+      .split(/[,;\n]+/)
+      .map(normalizeCcEmail)
+      .filter(Boolean);
+    if (parts.length === 0) {
+      setCcError("Enter an email address.");
+      return;
+    }
+    const invalid = parts.find((email) => !isCcEmail(email));
+    if (invalid) {
+      setCcError(`Enter a valid email address. Check “${invalid}”.`);
+      return;
+    }
+
+    const next = [...ccEmails];
+    for (const email of parts) {
+      if (next.includes(email)) continue;
+      if (next.length >= MAX_BROADCAST_CC_EMAILS) {
+        setCcError(`You can CC at most ${MAX_BROADCAST_CC_EMAILS} addresses.`);
+        setCcEmails(next);
+        return;
+      }
+      next.push(email);
+    }
+    if (next.length === ccEmails.length) {
+      setCcError(
+        parts.length === 1
+          ? "That address is already on the CC list."
+          : "Those addresses are already on the CC list.",
+      );
+      return;
+    }
+    setCcEmails(next);
+    setCcInput("");
+    setCcError(null);
   }
 
   async function onAddAttachments(files: FileList | null) {
@@ -713,6 +769,7 @@ export default function BroadcastsPage() {
       attachmentIds: attachments.map((a) => a.id),
       ...headerRequestFields(),
       previewUserId,
+      ccEmails,
       sendNow: true,
     });
     setBusy(false);
@@ -722,6 +779,9 @@ export default function BroadcastsPage() {
     }
     setSendConfirmOpen(false);
     setAttachments([]);
+    setCcEmails([]);
+    setCcInput("");
+    setCcError(null);
     setHeaderImageMode("none");
     setHeaderImage(null);
     clearHeaderPreviewUrl();
@@ -1461,6 +1521,84 @@ export default function BroadcastsPage() {
                     ) : null}
                   </div>
 
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Label htmlFor="broadcast-cc-email">CC</Label>
+                      <span className="text-xs text-muted-foreground">
+                        {ccEmails.length}/{MAX_BROADCAST_CC_EMAILS} · copied on
+                        every recipient email
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      These addresses receive a copy of each personalized
+                      message. Paste several emails separated by commas. If a
+                      CC address is also a recipient, that person is not copied
+                      on their own email.
+                    </p>
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <Input
+                        id="broadcast-cc-email"
+                        type="email"
+                        inputMode="email"
+                        autoComplete="email"
+                        disabled={busy}
+                        value={ccInput}
+                        placeholder="supervisor@solektra.rw"
+                        aria-invalid={ccError ? true : undefined}
+                        onChange={(event) => {
+                          setCcInput(event.target.value);
+                          if (ccError) setCcError(null);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            addCcEmail();
+                          }
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        disabled={busy}
+                        onClick={() => addCcEmail()}
+                      >
+                        Add
+                      </Button>
+                    </div>
+                    {ccError ? (
+                      <p className="text-xs text-destructive">{ccError}</p>
+                    ) : null}
+                    {ccEmails.length > 0 ? (
+                      <ul className="space-y-1.5">
+                        {ccEmails.map((email) => (
+                          <li
+                            key={email}
+                            className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted/20 px-2.5 py-1.5 text-sm"
+                          >
+                            <span className="min-w-0 truncate">{email}</span>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              disabled={busy}
+                              onClick={() =>
+                                setCcEmails((current) =>
+                                  current.filter((item) => item !== email),
+                                )
+                              }
+                            >
+                              Remove
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="rounded-md border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
+                        No CC addresses. Each email goes only to its recipient.
+                      </p>
+                    )}
+                  </div>
+
                   <div className="flex flex-wrap gap-2 border-t border-border pt-4">
                     <Button
                       type="button"
@@ -1494,6 +1632,9 @@ export default function BroadcastsPage() {
                       <p className="text-sm text-muted-foreground">
                         {formatMonthLabel(month)} · rendered for one matched
                         recipient.
+                        {ccEmails.length > 0
+                          ? ` CC: ${ccEmails.join(", ")}.`
+                          : ""}
                       </p>
                     </div>
                   </div>
@@ -1685,6 +1826,17 @@ export default function BroadcastsPage() {
                   </div>
                 ) : null}
 
+                {(detailCampaign.ccEmails?.length ?? 0) > 0 ? (
+                  <div className="rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                      CC
+                    </p>
+                    <p className="mt-1 break-words">
+                      {detailCampaign.ccEmails!.join(", ")}
+                    </p>
+                  </div>
+                ) : null}
+
                 {(detailCampaign.attachments?.length ?? 0) > 0 ? (
                   <div className="rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
                     <p className="text-xs uppercase tracking-wide text-muted-foreground">
@@ -1846,6 +1998,14 @@ export default function BroadcastsPage() {
                 <p className="mt-1">
                   {attachments.map((a) => a.fileName).join(", ")}
                 </p>
+              </div>
+            ) : null}
+            {ccEmails.length > 0 ? (
+              <div className="rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                  CC on every email
+                </p>
+                <p className="mt-1 break-words">{ccEmails.join(", ")}</p>
               </div>
             ) : null}
           </div>
