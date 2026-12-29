@@ -190,8 +190,8 @@ export default function MyStockUnitPage() {
                 <CardContent className="space-y-4">
                   <p className="text-sm text-muted-foreground">
                     Give the client a new unit from your stock. The old device
-                    returns as faulty for Admin confirmation into the faulty
-                    queue.
+                    is marked faulty and stays under your name until the office
+                    receives it.
                   </p>
                   <FormField label="New unit from my stock" required>
                     <Select

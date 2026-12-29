@@ -1115,7 +1115,7 @@ export function replaceStockUnit(input: {
   MutationResult<{
     replacementId: string;
     newUnit: { id: string; serial: string; status: "sold" };
-    oldUnit: { id: string; serial: string; status: "returned_by_customer" };
+    oldUnit: { id: string; serial: string; status: "damaged" };
     message: string;
   }>
 > {
