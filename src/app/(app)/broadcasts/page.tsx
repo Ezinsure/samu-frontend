@@ -940,7 +940,7 @@ export default function BroadcastsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Broadcasts"
-        description="Draft personalized emails with placeholders, choose a scalable audience, preview exactly what recipients will see, then review delivery history. Admins are notified in-app when a campaign is queued or finishes."
+        description="Draft personalized emails with placeholders, choose a scalable audience, preview exactly what recipients will see, then review delivery history. Admins are notified in-app when a campaign is queued or finishes. Alert emails go out after sending, with one delivered example and the recipient list."
         actions={
           user?.role === "ADMIN" || user?.role === "OPERATIONS_MANAGER" ? (
             <Button type="button" variant="secondary" asChild>
@@ -1525,15 +1525,16 @@ export default function BroadcastsPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <Label htmlFor="broadcast-cc-email">CC</Label>
                       <span className="text-xs text-muted-foreground">
-                        {ccEmails.length}/{MAX_BROADCAST_CC_EMAILS} · copied on
-                        every recipient email
+                        {ccEmails.length}/{MAX_BROADCAST_CC_EMAILS} · first
+                        email, then a summary
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      These addresses receive a copy of each personalized
-                      message. Paste several emails separated by commas. If a
-                      CC address is also a recipient, that person is not copied
-                      on their own email.
+                      These addresses are copied on the first successfully
+                      delivered email, then receive one campaign summary. Paste
+                      several emails separated by commas. If a CC address is
+                      also a recipient, that person is not copied on their own
+                      email.
                     </p>
                     <div className="flex flex-col gap-2 sm:flex-row">
                       <Input
@@ -1633,7 +1634,7 @@ export default function BroadcastsPage() {
                         {formatMonthLabel(month)} · rendered for one matched
                         recipient.
                         {ccEmails.length > 0
-                          ? ` CC: ${ccEmails.join(", ")}.`
+                          ? ` CC on the first delivered email: ${ccEmails.join(", ")}.`
                           : ""}
                       </p>
                     </div>
@@ -1834,6 +1835,10 @@ export default function BroadcastsPage() {
                     <p className="mt-1 break-words">
                       {detailCampaign.ccEmails!.join(", ")}
                     </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Copied on the first delivered email, then sent one
+                      campaign summary.
+                    </p>
                   </div>
                 ) : null}
 
@@ -2003,7 +2008,7 @@ export default function BroadcastsPage() {
             {ccEmails.length > 0 ? (
               <div className="rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                  CC on every email
+                  CC on the first delivered email, then a summary
                 </p>
                 <p className="mt-1 break-words">{ccEmails.join(", ")}</p>
               </div>

@@ -191,8 +191,9 @@ export function SettingsForm({ settings, editable, onSaved }: SettingsFormProps)
           <CardTitle>Broadcast alerts</CardTitle>
           <p className="text-sm text-foreground-secondary">
             Active admins always get an in-app notification when a broadcast is
-            queued, completed, or fails. Add extra emails here if those alerts
-            should also arrive by email.
+            queued, completed, or fails. Extra emails receive one message after
+            the campaign finishes or fails, with one real delivered example and
+            the list of people who received it.
           </p>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -213,7 +214,8 @@ export function SettingsForm({ settings, editable, onSaved }: SettingsFormProps)
                 Also email active admin accounts
               </span>
               <span className="mt-0.5 block text-xs text-foreground-secondary">
-                Sends the same alert to every active Admin login email.
+                Sends the finished-campaign email to every active Admin login
+                email.
               </span>
             </span>
           </label>
